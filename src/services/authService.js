@@ -3,7 +3,7 @@ export async function getCurrentUser() {
   // Change "role" to "member" to test what a non-admin user sees.
   return Promise.resolve({
     id: 1,
-    name: "Nandita",
+    name: "Ritesh",
     group: "Backend Team",
     role: "admin", // "admin" or "member"
   });

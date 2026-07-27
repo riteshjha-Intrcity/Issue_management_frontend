@@ -1,212 +1,99 @@
-const statusColor = {
-  open: "#22c55e",
-  in_progress: "#f59e0b",
-  resolved: "#3b82f6",
-  closed: "#6b7280",
-  reopened: "#8b5cf6",
-};
-
-const priorityColor = {
-  low: "#22c55e",
-  medium: "#f59e0b",
-  high: "#ef4444",
-  critical: "#991b1b",
-};
-
-function Pill({ text, color }) {
-  return (
-    <span
-      style={{
-        background: color,
-        color: "#fff",
-        padding: "4px 10px",
-        borderRadius: 5,
-        fontSize: 12,
-        fontWeight: 600,
-        textTransform: "capitalize",
-      }}
-    >
-      {text.replaceAll("_", " ")}
-    </span>
-  );
-}
-
-function Item({ label, value }) {
-  return (
-    <div>
-      <div
-        style={{
-          color: "#6b7280",
-          fontSize: 12,
-          marginBottom: 4,
-        }}
-      >
-        {label}
-      </div>
-
-      <div
-        style={{
-          fontWeight: 600,
-          color: "#111827",
-        }}
-      >
-        {value || "-"}
-      </div>
-    </div>
-  );
-}
-
-function IssueHeader({
-  issue,
-  mode,
-  onEdit,
-}) {
+function IssueHeader({ issue, mode, onEdit }) {
   const isAdmin = mode === "admin";
 
+  const getStatusClass = (status) => {
+    const baseClass = "badge badge-status";
+    return `${baseClass} ${status}`;
+  };
+
+  const getPriorityClass = (priority) => {
+    const baseClass = "badge badge-priority";
+    return `${baseClass} ${priority}`;
+  };
+
   return (
-    <div
-      style={{
-        background: "#fff",
-        borderRadius: 8,
-        border: "1px solid #e5e7eb",
-        padding: 24,
-        marginBottom: 24,
-      }}
-    >
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "flex-start",
-          marginBottom: 20,
-        }}
-      >
-        <div>
-          <div
-            style={{
-              color: "#2f7ddb",
-              fontWeight: 700,
-              fontSize: 15,
-            }}
-          >
-            {issue.issue_key || `ISS-${issue.id}`}
-          </div>
+    <div className="issue-header-card">
+      {/* Issue Key and Title */}
+      <div style={{ marginBottom: "24px" }}>
+        <div className="issue-key">{issue.issue_key || `ISS-${issue.id}`}</div>
+        <h1 className="issue-title">{issue.title}</h1>
+        
+        {/* Status and Priority Badges */}
+        <div style={{ display: "flex", gap: "8px", marginTop: "12px" }}>
+          <span className={getStatusClass(issue.status)}>
+            {issue.status.replaceAll("_", " ")}
+          </span>
+          <span className={getPriorityClass(issue.priority)}>
+            {issue.priority}
+          </span>
+        </div>
+      </div>
 
-          <h2
-            style={{
-              marginTop: 8,
-              marginBottom: 12,
-              color: "#111827",
-            }}
-          >
-            {issue.title}
-          </h2>
-
-          <div
-            style={{
-              display: "flex",
-              gap: 10,
-            }}
-          >
-            <Pill
-              text={issue.status}
-              color={
-                statusColor[issue.status] || "#6b7280"
-              }
-            />
-
-            <Pill
-              text={issue.priority}
-              color={
-                priorityColor[issue.priority] ||
-                "#6b7280"
-              }
-            />
+      {/* Meta Information Grid */}
+      <div className="issue-meta-row">
+        <div className="meta-item">
+          <div className="meta-label">Reporter</div>
+          <div className="meta-value">
+            {issue.reporter_name || issue.reporter_id || "-"}
           </div>
         </div>
 
-        {isAdmin && (
-          <button
-            onClick={onEdit}
-            style={{
-              background: "#2563eb",
-              color: "#fff",
-              border: "none",
-              padding: "10px 18px",
-              borderRadius: 6,
-              cursor: "pointer",
-              fontWeight: 600,
-            }}
-          >
+        <div className="meta-item">
+          <div className="meta-label">Assignee</div>
+          <div className="meta-value">
+            {issue.assignee_name || issue.assignee_id || "Unassigned"}
+          </div>
+        </div>
+
+        <div className="meta-item">
+          <div className="meta-label">Group</div>
+          <div className="meta-value">
+            {issue.group_name || issue.group_id || "-"}
+          </div>
+        </div>
+
+        <div className="meta-item">
+          <div className="meta-label">Created</div>
+          <div className="meta-value">
+            {issue.created_at
+              ? new Date(issue.created_at).toLocaleDateString()
+              : "-"}
+          </div>
+        </div>
+
+        <div className="meta-item">
+          <div className="meta-label">Due Date</div>
+          <div className="meta-value">
+            {issue.due_date
+              ? new Date(issue.due_date).toLocaleDateString()
+              : "-"}
+          </div>
+        </div>
+
+        <div className="meta-item">
+          <div className="meta-label">Estimated Hours</div>
+          <div className="meta-value">{issue.estimated_hours || "-"}</div>
+        </div>
+      </div>
+
+      {/* Description */}
+      {issue.description && (
+        <div style={{ marginTop: "24px", paddingTop: "24px", borderTop: "1px solid var(--border-light)" }}>
+          <h3 style={{ margin: "0 0 12px 0", fontSize: "14px", fontWeight: 600, color: "var(--text-primary)" }}>
+            Description
+          </h3>
+          <div className="description-text">{issue.description}</div>
+        </div>
+      )}
+
+      {/* Edit Button */}
+      {isAdmin && (
+        <div style={{ marginTop: "24px", paddingTop: "24px", borderTop: "1px solid var(--border-light)" }}>
+          <button onClick={onEdit} className="button button-primary">
             Edit Issue
           </button>
-        )}
-      </div>
-
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns:
-            "repeat(auto-fit, minmax(180px,1fr))",
-          gap: 20,
-        }}
-      >
-        <Item
-          label="Reporter"
-          value={
-            issue.reporter_name ||
-            issue.reporter_id
-          }
-        />
-
-        <Item
-          label="Assignee"
-          value={
-            issue.assignee_name ||
-            issue.assignee_id
-          }
-        />
-
-        <Item
-          label="Group"
-          value={
-            issue.group_name ||
-            issue.group_id
-          }
-        />
-
-        <Item
-          label="Created"
-          value={
-            issue.created_at
-              ? new Date(
-                  issue.created_at
-                ).toLocaleString()
-              : "-"
-          }
-        />
-
-        <Item
-          label="Due Date"
-          value={
-            issue.due_date
-              ? new Date(
-                  issue.due_date
-                ).toLocaleDateString()
-              : "-"
-          }
-        />
-
-        <Item
-          label="Estimated Hours"
-          value={issue.estimated_hours}
-        />
-
-        <Item
-          label="Actual Hours"
-          value={issue.actual_hours}
-        />
-      </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -2,6 +2,7 @@ import { Outlet, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useEffect, useRef, useState } from "react";
 import { getGroups } from "../services/groupService";
+import CreateGroupDialog from "../components/groups/CreateGroupDialog";
 
 function DashboardLayout() {
   const { user } = useAuth();
@@ -10,6 +11,7 @@ function DashboardLayout() {
   const [groups, setGroups] = useState([]);
   const [loadingGroups, setLoadingGroups] = useState(false);
   const [showGroupMenu, setShowGroupMenu] = useState(false);
+  const [showCreateGroup, setShowCreateGroup] = useState(false);
 
   const menuRef = useRef(null);
 
@@ -287,9 +289,7 @@ function DashboardLayout() {
                   <button
                     onClick={() => {
                       setShowGroupMenu(false);
-
-                      // We'll replace this with CreateGroupDialog later
-                      navigate("/dashboard/groups?create=true");
+                      setShowCreateGroup(true);
                     }}
                     style={{
                       width: "100%",
@@ -455,6 +455,15 @@ function DashboardLayout() {
           <Outlet />
         </main>
       </div>
+
+      <CreateGroupDialog
+        open={showCreateGroup}
+        onClose={() => setShowCreateGroup(false)}
+        onSuccess={() => {
+          setShowCreateGroup(false);
+          loadGroups();
+        }}
+      />
     </div>
   );
 }

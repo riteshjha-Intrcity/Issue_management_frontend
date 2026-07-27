@@ -3,14 +3,26 @@ import { useNavigate } from "react-router-dom";
 
 import {
   getGroups,
+  getMembers,
   deleteGroup,
-} from "../services/groupService";
+} from "../../services/groupService";
+import { getIssues } from "../../services/issueService";
 
-import CreateGroupDialog from "../components/groups/CreateGroupDialog";
-import EditGroupDialog from "../components/groups/EditGroupDialog";
-import DeleteGroupDialog from "../components/groups/DeleteGroupDialog";
+import CreateGroupDialog from "../groups/CreateGroupDialog";
+import EditGroupDialog from "../groups/EditGroupDialog";
+import DeleteGroupDialog from "../groups/DeleteGroupDialog";
 
 const PAGE_SIZE = 10;
+
+// Actual IssuePriority enum values confirmed from a 422 response: the
+// backend expects lowercase strings, not uppercase.
+const PRIORITY_ORDER = ["critical", "high", "medium", "low"];
+const PRIORITY_LABELS = {
+  critical: "Critical",
+  high: "High",
+  medium: "Medium",
+  low: "Low",
+};
 
 const th = {
   padding: "14px 18px",
@@ -65,6 +77,14 @@ function Groups() {
   const [selectedGroup, setSelectedGroup] =
     useState(null);
 
+  // real member counts and issue totals, keyed by group id — fetched
+  // separately since GroupResponse doesn't include either.
+  const [memberCounts, setMemberCounts] = useState({});
+  const [issueCounts, setIssueCounts] = useState({});
+  const [issueBreakdowns, setIssueBreakdowns] = useState({});
+  const [breakdownLoadingId, setBreakdownLoadingId] = useState(null);
+  const [hoveredGroupId, setHoveredGroupId] = useState(null);
+
   const loadGroups = useCallback(async () => {
     try {
       setLoading(true);
@@ -115,6 +135,68 @@ function Groups() {
   useEffect(() => {
     loadGroups();
   }, [loadGroups]);
+
+  // fetch real member count + total issue count for whichever groups are
+  // showing on the current page
+  useEffect(() => {
+    if (groups.length === 0) return;
+    let cancelled = false;
+
+    Promise.all(
+      groups.map((g) =>
+        Promise.all([
+          getMembers(g.id),
+          getIssues({ group_id: g.id, size: 1 }),
+        ])
+      )
+    )
+      .then((results) => {
+        if (cancelled) return;
+
+        const mCounts = {};
+        const iCounts = {};
+
+        groups.forEach((g, idx) => {
+          mCounts[g.id] = results[idx][0].data.length;
+          iCounts[g.id] = results[idx][1].data.total;
+        });
+
+        setMemberCounts((prev) => ({ ...prev, ...mCounts }));
+        setIssueCounts((prev) => ({ ...prev, ...iCounts }));
+      })
+      .catch((err) => console.error(err));
+
+    return () => {
+      cancelled = true;
+    };
+  }, [groups]);
+
+  // priority breakdown is only fetched the first time a row is hovered,
+  // then cached — avoids 4 extra calls per row on every page load
+  function handleHoverIssues(groupId) {
+    setHoveredGroupId(groupId);
+
+    if (issueBreakdowns[groupId] || breakdownLoadingId === groupId) return;
+
+    setBreakdownLoadingId(groupId);
+
+    Promise.all(
+      PRIORITY_ORDER.map((p) =>
+        getIssues({ group_id: groupId, priority: p, size: 1 })
+      )
+    )
+      .then((results) => {
+        const breakdown = {};
+        PRIORITY_ORDER.forEach((p, idx) => {
+          breakdown[p] = results[idx].data.total;
+        });
+        setIssueBreakdowns((prev) => ({ ...prev, [groupId]: breakdown }));
+      })
+      .catch((err) => console.error(err))
+      .finally(() =>
+        setBreakdownLoadingId((id) => (id === groupId ? null : id))
+      );
+  }
 
   const totalPages = Math.max(
     1,
@@ -271,6 +353,10 @@ function Groups() {
               </th>
 
               <th style={th}>
+                Issues
+              </th>
+
+              <th style={th}>
                 Created
               </th>
 
@@ -285,7 +371,7 @@ function Groups() {
               groups.length === 0 && (
                 <tr>
                   <td
-                    colSpan={6}
+                    colSpan={7}
                     style={{
                       padding: 40,
                       textAlign:
@@ -342,10 +428,67 @@ function Groups() {
                 </td>
 
                 <td style={td}>
-                  {group.member_count ??
-                    group.members_count ??
-                    group.members?.length ??
-                    0}
+                  {memberCounts[group.id] ?? "…"}
+                </td>
+
+                <td
+                  style={{ ...td, position: "relative" }}
+                  onMouseEnter={(e) => {
+                    e.stopPropagation();
+                    handleHoverIssues(group.id);
+                  }}
+                  onMouseLeave={(e) => {
+                    e.stopPropagation();
+                    setHoveredGroupId(null);
+                  }}
+                >
+                  {issueCounts[group.id] ?? "…"}
+
+                  {hoveredGroupId === group.id && (
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      style={{
+                        position: "absolute",
+                        top: "100%",
+                        left: 18,
+                        marginTop: 4,
+                        background: "#fff",
+                        border: "1px solid #e5e7eb",
+                        borderRadius: 8,
+                        boxShadow: "0 10px 25px rgba(0,0,0,.15)",
+                        padding: "10px 14px",
+                        zIndex: 20,
+                        minWidth: 170,
+                        cursor: "default",
+                      }}
+                    >
+                      {breakdownLoadingId === group.id &&
+                      !issueBreakdowns[group.id] ? (
+                        <div style={{ fontSize: 13, color: "#6b7280" }}>
+                          Loading...
+                        </div>
+                      ) : (
+                        PRIORITY_ORDER.map((p) => (
+                          <div
+                            key={p}
+                            style={{
+                              display: "flex",
+                              justifyContent: "space-between",
+                              gap: 20,
+                              fontSize: 13,
+                              padding: "3px 0",
+                              color: "#374151",
+                            }}
+                          >
+                            <span>{PRIORITY_LABELS[p]}</span>
+                            <strong>
+                              {issueBreakdowns[group.id]?.[p] ?? 0}
+                            </strong>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  )}
                 </td>
 
                 <td style={td}>

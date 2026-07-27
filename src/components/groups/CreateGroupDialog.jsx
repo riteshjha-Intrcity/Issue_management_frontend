@@ -1,11 +1,14 @@
 import { useState } from "react";
 import { createGroup } from "../../services/groupService";
+import { useAuth } from "../../context/AuthContext";
 
 function CreateGroupDialog({
   open,
   onClose,
   onSuccess,
 }) {
+  const { user } = useAuth();
+
   const [name, setName] = useState("");
   const [description, setDescription] =
     useState("");
@@ -24,6 +27,11 @@ function CreateGroupDialog({
       return;
     }
 
+    if (!user?.id) {
+      setError("You must be logged in to create a group.");
+      return;
+    }
+
     try {
       setLoading(true);
       setError("");
@@ -31,6 +39,7 @@ function CreateGroupDialog({
       await createGroup({
         name: name.trim(),
         description: description.trim(),
+        created_by: user.id,
       });
 
       setName("");
