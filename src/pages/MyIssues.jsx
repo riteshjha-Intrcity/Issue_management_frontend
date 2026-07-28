@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, useCallback } from "react";
+import { Search, Plus, X, ChevronDown, Trash2 } from "lucide-react";
 import {
   getIssues,
   createIssue,
@@ -59,99 +60,126 @@ const MOCK_INITIAL_ISSUES = [
 ];
 
 const USER_DIRECTORY = {
-  1: { name: "Nandita", role: "Frontend Dev", bg: "#2563eb" },
-  2: { name: "Alex Rivera", role: "Backend Dev", bg: "#10b981" },
-  3: { name: "Sarah Chen", role: "Product Manager", bg: "#8b5cf6" },
-  4: { name: "David Miller", role: "QA Engineer", bg: "#f59e0b" },
+  1: { name: "Nandita", bg: "#475569" },
+  2: { name: "Alex Rivera", bg: "#0f766e" },
+  3: { name: "Sarah Chen", bg: "#6d28d9" },
+  4: { name: "David Miller", bg: "#b45309" },
 };
 
 const STATUS_CONFIG = {
-  open: { label: "Open", bg: "#dcfce7", color: "#15803d", dot: "#22c55e" },
-  in_progress: { label: "In Progress", bg: "#fef3c7", color: "#b45309", dot: "#f59e0b" },
-  resolved: { label: "Resolved", bg: "#e0e7ff", color: "#4338ca", dot: "#6366f1" },
-  closed: { label: "Closed", bg: "#f1f5f9", color: "#475569", dot: "#94a3b8" },
-  reopened: { label: "Reopened", bg: "#fae8ff", color: "#86198f", dot: "#d946ef" },
+  open: { label: "Open", bg: "#eff6ff", color: "#1d4ed8", border: "#bfdbfe" },
+  in_progress: { label: "In Progress", bg: "#fffbeb", color: "#b45309", border: "#fde68a" },
+  resolved: { label: "Resolved", bg: "#eef2ff", color: "#4338ca", border: "#c7d2fe" },
+  closed: { label: "Closed", bg: "#f8fafc", color: "#475569", border: "#e2e8f0" },
+  reopened: { label: "Reopened", bg: "#fdf4ff", color: "#a21caf", border: "#f5d0fe" },
 };
 
 const PRIORITY_CONFIG = {
-  critical: { label: "Critical", bg: "#fee2e2", color: "#b91c1c", icon: "🔥" },
-  high: { label: "High", bg: "#ffedd5", color: "#c2410c", icon: "⚡" },
-  medium: { label: "Medium", bg: "#fef9c3", color: "#a16207", icon: "📌" },
-  low: { label: "Low", bg: "#f0fdf4", color: "#15803d", icon: "🌱" },
+  critical: { label: "Critical", color: "#b91c1c" },
+  high: { label: "High", color: "#c2410c" },
+  medium: { label: "Medium", color: "#a16207" },
+  low: { label: "Low", color: "#15803d" },
 };
 
-// Due Date Urgency Calculator
-function getDueDateUrgency(dueDateStr) {
-  if (!dueDateStr) return null;
+const TABS = [
+  { id: "assigned", label: "Assigned to Me" },
+  { id: "reported", label: "Reported by Me" },
+];
+
+const ui = {
+  card: {
+    background: "#ffffff",
+    borderRadius: "10px",
+    border: "1px solid #e5e7eb",
+  },
+  label: {
+    fontSize: "11px",
+    fontWeight: 600,
+    color: "#64748b",
+    textTransform: "uppercase",
+    letterSpacing: "0.04em",
+  },
+  input: {
+    width: "100%",
+    padding: "8px 10px",
+    borderRadius: "6px",
+    border: "1px solid #d1d5db",
+    fontSize: "13px",
+    outline: "none",
+    fontFamily: "inherit",
+    color: "#0f172a",
+  },
+  btnPrimary: {
+    background: "#111827",
+    color: "#ffffff",
+    border: "none",
+    padding: "8px 14px",
+    borderRadius: "6px",
+    fontSize: "13px",
+    fontWeight: 600,
+    cursor: "pointer",
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "6px",
+  },
+  btnSecondary: {
+    padding: "8px 14px",
+    borderRadius: "6px",
+    border: "1px solid #d1d5db",
+    background: "#ffffff",
+    color: "#374151",
+    fontWeight: 600,
+    fontSize: "13px",
+    cursor: "pointer",
+  },
+  btnDanger: {
+    padding: "7px 12px",
+    borderRadius: "6px",
+    border: "1px solid #fecaca",
+    background: "#fef2f2",
+    fontSize: "12px",
+    fontWeight: 600,
+    color: "#b91c1c",
+    cursor: "pointer",
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "4px",
+  },
+};
+
+function getDueDateInfo(dueDateStr) {
+  if (!dueDateStr) return { label: "\u2014", color: "#94a3b8" };
   const targetDate = new Date(dueDateStr);
-  if (isNaN(targetDate.getTime())) return null;
+  if (isNaN(targetDate.getTime())) return { label: "\u2014", color: "#94a3b8" };
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
-
-  const diffTime = targetDate.getTime() - today.getTime();
-  const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+  const diffDays = Math.ceil((targetDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
 
   if (diffDays < 0) {
-    return {
-      label: `Overdue by ${Math.abs(diffDays)}d`,
-      bg: "#fee2e2",
-      color: "#b91c1c",
-      icon: "⚠️",
-      urgency: "overdue",
-    };
-  } else if (diffDays <= 3) {
-    return {
-      label: diffDays === 0 ? "Due Today" : `Due in ${diffDays}d`,
-      bg: "#ffedd5",
-      color: "#c2410c",
-      icon: "⏳",
-      urgency: "soon",
-    };
-  } else {
-    return {
-      label: targetDate.toLocaleDateString("en-US", { month: "short", day: "numeric" }),
-      bg: "#f1f5f9",
-      color: "#475569",
-      icon: "📅",
-      urgency: "normal",
-    };
+    return { label: `Overdue ${Math.abs(diffDays)}d`, color: "#b91c1c" };
   }
+  if (diffDays <= 3) {
+    return { label: diffDays === 0 ? "Due today" : `Due in ${diffDays}d`, color: "#b45309" };
+  }
+  return {
+    label: targetDate.toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+    color: "#64748b",
+  };
 }
 
 function DueDateBadge({ dueDate }) {
-  const info = getDueDateUrgency(dueDate);
-  if (!info) return <span style={{ color: "#94a3b8", fontSize: "13px" }}>—</span>;
-
-  return (
-    <span
-      style={{
-        display: "inline-flex",
-        alignItems: "center",
-        gap: "4px",
-        padding: "3px 8px",
-        borderRadius: "6px",
-        background: info.bg,
-        color: info.color,
-        fontWeight: 600,
-        fontSize: "12px",
-      }}
-    >
-      <span>{info.icon}</span>
-      {info.label}
-    </span>
-  );
+  const info = getDueDateInfo(dueDate);
+  return <span style={{ fontSize: "13px", fontWeight: 500, color: info.color }}>{info.label}</span>;
 }
 
-// Fast Fast-Changer Dropdown Status Pill
-function InlineStatusPill({ status, onStatusChange }) {
+function StatusPill({ status, onChange }) {
   const [open, setOpen] = useState(false);
-
   const config = STATUS_CONFIG[status?.toLowerCase()] || {
     label: status || "Unknown",
-    bg: "#f1f5f9",
+    bg: "#f8fafc",
     color: "#475569",
-    dot: "#94a3b8",
+    border: "#e2e8f0",
   };
 
   return (
@@ -159,37 +187,24 @@ function InlineStatusPill({ status, onStatusChange }) {
       <button
         onClick={(e) => {
           e.stopPropagation();
-          setOpen(!open);
+          setOpen((o) => !o);
         }}
-        title="Click to fast-change status"
         style={{
           display: "inline-flex",
           alignItems: "center",
-          gap: "6px",
-          padding: "4px 10px",
-          borderRadius: "9999px",
+          gap: "4px",
+          padding: "3px 9px",
+          borderRadius: "5px",
           background: config.bg,
           color: config.color,
-          fontWeight: 700,
+          border: `1px solid ${config.border}`,
+          fontWeight: 600,
           fontSize: "12px",
-          border: "none",
           cursor: "pointer",
-          transition: "transform 0.15s ease",
         }}
-        onMouseEnter={(e) => (e.currentTarget.style.transform = "scale(1.04)")}
-        onMouseLeave={(e) => (e.currentTarget.style.transform = "scale(1)")}
       >
-        <span
-          style={{
-            width: "6px",
-            height: "6px",
-            borderRadius: "50%",
-            background: config.dot,
-            boxShadow: `0 0 6px ${config.dot}`,
-          }}
-        />
         {config.label}
-        <span style={{ fontSize: "10px", opacity: 0.6 }}>▼</span>
+        <ChevronDown size={11} strokeWidth={2.5} style={{ opacity: 0.6 }} />
       </button>
 
       {open && (
@@ -201,52 +216,39 @@ function InlineStatusPill({ status, onStatusChange }) {
             left: 0,
             background: "#ffffff",
             borderRadius: "8px",
-            border: "1px solid #e2e8f0",
-            boxShadow: "0 10px 15px -3px rgba(0, 0, 0, 0.1)",
+            border: "1px solid #e5e7eb",
+            boxShadow: "0 8px 20px rgba(15, 23, 42, 0.08)",
             zIndex: 1000,
             padding: "4px",
-            minWidth: "130px",
+            minWidth: "140px",
           }}
         >
-          {Object.keys(STATUS_CONFIG).map((stKey) => {
-            const stConf = STATUS_CONFIG[stKey];
+          {Object.keys(STATUS_CONFIG).map((key) => {
+            const conf = STATUS_CONFIG[key];
             return (
               <button
-                key={stKey}
+                key={key}
                 onClick={(e) => {
                   e.stopPropagation();
-                  onStatusChange(stKey);
+                  onChange(key);
                   setOpen(false);
                 }}
                 style={{
                   width: "100%",
                   textAlign: "left",
-                  background: status === stKey ? "#f1f5f9" : "transparent",
+                  background: status === key ? "#f1f5f9" : "transparent",
                   border: "none",
-                  padding: "6px 10px",
-                  borderRadius: "6px",
+                  padding: "6px 8px",
+                  borderRadius: "5px",
                   fontSize: "12px",
-                  fontWeight: 600,
-                  color: stConf.color,
+                  fontWeight: 500,
+                  color: conf.color,
                   cursor: "pointer",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "6px",
                 }}
                 onMouseEnter={(e) => (e.currentTarget.style.background = "#f8fafc")}
-                onMouseLeave={(e) =>
-                  (e.currentTarget.style.background = status === stKey ? "#f1f5f9" : "transparent")
-                }
+                onMouseLeave={(e) => (e.currentTarget.style.background = status === key ? "#f1f5f9" : "transparent")}
               >
-                <span
-                  style={{
-                    width: "6px",
-                    height: "6px",
-                    borderRadius: "50%",
-                    background: stConf.dot,
-                  }}
-                />
-                {stConf.label}
+                {conf.label}
               </button>
             );
           })}
@@ -256,72 +258,28 @@ function InlineStatusPill({ status, onStatusChange }) {
   );
 }
 
-function PriorityPill({ priority }) {
-  const config = PRIORITY_CONFIG[priority?.toLowerCase()] || {
-    label: priority || "Normal",
-    bg: "#f1f5f9",
-    color: "#475569",
-    icon: "🔹",
-  };
-
+function PriorityLabel({ priority }) {
+  const config = PRIORITY_CONFIG[priority?.toLowerCase()] || { label: priority || "Normal", color: "#64748b" };
   return (
-    <span
-      style={{
-        display: "inline-flex",
-        alignItems: "center",
-        gap: "5px",
-        padding: "4px 10px",
-        borderRadius: "6px",
-        background: config.bg,
-        color: config.color,
-        fontWeight: 700,
-        fontSize: "12px",
-      }}
-    >
-      <span>{config.icon}</span>
+    <span style={{ fontSize: "13px", fontWeight: 600, color: config.color }}>
       {config.label}
     </span>
   );
 }
 
-function UserBadge({ id, fallbackRole = "Member" }) {
+function UserBadge({ id }) {
   if (!id) {
-    return (
-      <span style={{ fontSize: "13px", color: "#94a3b8", fontStyle: "italic" }}>
-        Unassigned
-      </span>
-    );
+    return <span style={{ fontSize: "13px", color: "#94a3b8" }}>Unassigned</span>;
   }
-
-  const userInfo = USER_DIRECTORY[id] || {
-    name: `User #${id}`,
-    role: fallbackRole,
-    bg: "#64748b",
-  };
-
-  const initials = userInfo.name
-    .split(" ")
-    .map((n) => n[0])
-    .join("")
-    .substring(0, 2)
-    .toUpperCase();
+  const userInfo = USER_DIRECTORY[id] || { name: `User #${id}`, bg: "#64748b" };
+  const initials = userInfo.name.split(" ").map((n) => n[0]).join("").substring(0, 2).toUpperCase();
 
   return (
-    <div
-      style={{
-        display: "inline-flex",
-        alignItems: "center",
-        gap: "8px",
-        background: "#f8fafc",
-        padding: "3px 8px 3px 4px",
-        borderRadius: "20px",
-        border: "1px solid #e2e8f0",
-      }}
-    >
+    <div style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
       <div
         style={{
-          width: "24px",
-          height: "24px",
+          width: "22px",
+          height: "22px",
           borderRadius: "50%",
           background: userInfo.bg,
           color: "#ffffff",
@@ -330,14 +288,12 @@ function UserBadge({ id, fallbackRole = "Member" }) {
           justifyContent: "center",
           fontSize: "10px",
           fontWeight: 700,
-          boxShadow: "0 1px 2px rgba(0,0,0,0.1)",
+          flexShrink: 0,
         }}
       >
         {initials}
       </div>
-      <span style={{ fontSize: "13px", fontWeight: 600, color: "#334155" }}>
-        {userInfo.name}
-      </span>
+      <span style={{ fontSize: "13px", fontWeight: 500, color: "#334155" }}>{userInfo.name}</span>
     </div>
   );
 }
@@ -353,19 +309,18 @@ function MyIssues() {
   const [size] = useState(10);
   const [total, setTotal] = useState(0);
 
+  const [activeTab, setActiveTab] = useState("assigned");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [priorityFilter, setPriorityFilter] = useState("");
-  const [viewMode, setViewMode] = useState("table"); // 'table' | 'kanban'
+  const [viewMode, setViewMode] = useState("table");
 
   const [selectedIds, setSelectedIds] = useState([]);
 
-  // Drawer & Modal State
   const [showDrawer, setShowDrawer] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [editingId, setEditingId] = useState(null);
 
-  // Form Fields
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [priority, setPriority] = useState("medium");
@@ -375,9 +330,39 @@ function MyIssues() {
   const [estimatedHours, setEstimatedHours] = useState("");
   const [dueDate, setDueDate] = useState("");
 
-  const totalPages = useMemo(() => {
-    return Math.ceil(total / size) || 1;
-  }, [total, size]);
+  // Builds the request params for the current tab, filters, and page.
+  // The tab is enforced server-side (assignee_id / reporter_id) so that
+  // pagination and totals stay correct no matter which page you're on.
+  const buildParams = useCallback(() => {
+    const params = { page, size };
+    if (search.trim()) params.search = search;
+    if (statusFilter) params.status = statusFilter;
+    if (priorityFilter) params.priority = priorityFilter;
+    if (user?.id) {
+      if (activeTab === "assigned") params.assignee_id = user.id;
+      else params.reporter_id = user.id;
+    }
+    return params;
+  }, [page, size, search, statusFilter, priorityFilter, activeTab, user]);
+
+  // Local fallback filter (used only when the API is unreachable and we
+  // show mock data). Coerces to string to avoid number/string id mismatches.
+  const applyLocalFilters = useCallback(
+    (list) => {
+      let filtered = list;
+      if (search.trim()) {
+        filtered = filtered.filter((i) => i.title.toLowerCase().includes(search.toLowerCase()));
+      }
+      if (statusFilter) filtered = filtered.filter((i) => i.status === statusFilter);
+      if (priorityFilter) filtered = filtered.filter((i) => i.priority === priorityFilter);
+      if (user?.id) {
+        const field = activeTab === "assigned" ? "assignee_id" : "reporter_id";
+        filtered = filtered.filter((i) => String(i[field]) === String(user.id));
+      }
+      return filtered;
+    },
+    [search, statusFilter, priorityFilter, activeTab, user]
+  );
 
   useEffect(() => {
     let ignore = false;
@@ -387,30 +372,15 @@ function MyIssues() {
         setLoading(true);
         setError("");
 
-        const params = { page, size };
-        if (search.trim()) params.search = search;
-        if (statusFilter) params.status = statusFilter;
-        if (priorityFilter) params.priority = priorityFilter;
+        const res = await getIssues(buildParams());
 
-        const res = await getIssues(params);
         if (!ignore) {
           const items = res.data?.items;
           if (items && items.length > 0) {
             setIssues(items);
             setTotal(res.data.total || items.length);
           } else {
-            let filtered = MOCK_INITIAL_ISSUES;
-            if (search.trim()) {
-              filtered = filtered.filter((i) =>
-                i.title.toLowerCase().includes(search.toLowerCase())
-              );
-            }
-            if (statusFilter) {
-              filtered = filtered.filter((i) => i.status === statusFilter);
-            }
-            if (priorityFilter) {
-              filtered = filtered.filter((i) => i.priority === priorityFilter);
-            }
+            const filtered = applyLocalFilters(MOCK_INITIAL_ISSUES);
             setIssues(filtered);
             setTotal(filtered.length);
           }
@@ -418,118 +388,97 @@ function MyIssues() {
         }
       } catch (err) {
         if (!ignore) {
-          console.warn("Backend offline, using sample demonstration issues:", err);
-          let filtered = MOCK_INITIAL_ISSUES;
-          if (search.trim()) {
-            filtered = filtered.filter((i) =>
-              i.title.toLowerCase().includes(search.toLowerCase())
-            );
-          }
-          if (statusFilter) {
-            filtered = filtered.filter((i) => i.status === statusFilter);
-          }
-          if (priorityFilter) {
-            filtered = filtered.filter((i) => i.priority === priorityFilter);
-          }
+          console.warn("Error fetching issues, using mock data:", err.message);
+          const filtered = applyLocalFilters(MOCK_INITIAL_ISSUES);
           setIssues(filtered);
           setTotal(filtered.length);
+          setError(err.response?.data?.detail || "Failed to load issues from server. Showing sample data.");
         }
       } finally {
-        if (!ignore) {
-          setLoading(false);
-        }
+        if (!ignore) setLoading(false);
       }
     }
 
     fetchIssues();
-
     return () => {
       ignore = true;
     };
-  }, [page, size, search, statusFilter, priorityFilter]);
+  }, [buildParams, applyLocalFilters]);
 
   const loadIssues = useCallback(async () => {
     try {
       setLoading(true);
       setError("");
 
-      const params = { page, size };
-      if (search.trim()) params.search = search;
-      if (statusFilter) params.status = statusFilter;
-      if (priorityFilter) params.priority = priorityFilter;
-
-      const res = await getIssues(params);
+      const res = await getIssues(buildParams());
       const items = res.data?.items;
       if (items && items.length > 0) {
         setIssues(items);
         setTotal(res.data.total || items.length);
       } else {
-        setIssues(MOCK_INITIAL_ISSUES);
-        setTotal(MOCK_INITIAL_ISSUES.length);
+        const filtered = applyLocalFilters(MOCK_INITIAL_ISSUES);
+        setIssues(filtered);
+        setTotal(filtered.length);
       }
       setSelectedIds([]);
     } catch (err) {
-      console.warn("Backend offline, using sample demonstration issues:", err);
-      setIssues(MOCK_INITIAL_ISSUES);
-      setTotal(MOCK_INITIAL_ISSUES.length);
+      console.warn("Error reloading issues:", err.message);
+      const filtered = applyLocalFilters(MOCK_INITIAL_ISSUES);
+      setIssues(filtered);
+      setTotal(filtered.length);
+      setError("Failed to reload issues. Showing sample data.");
     } finally {
       setLoading(false);
     }
-  }, [page, size, search, statusFilter, priorityFilter]);
+  }, [buildParams, applyLocalFilters]);
 
-  // Fast inline status change handler
+  // `issues` is already scoped to the active tab by buildParams() (server-side
+  // filter, or the local mock fallback). Kept as its own memo, with a string-safe
+  // filter, so nothing breaks if the backend doesn't support assignee_id/reporter_id
+  // query params yet and returns the full unfiltered page instead.
+  const tabIssues = useMemo(() => {
+    if (!user?.id) return issues;
+    const field = activeTab === "assigned" ? "assignee_id" : "reporter_id";
+    return issues.filter((i) => String(i[field]) === String(user.id));
+  }, [issues, activeTab, user]);
+
   async function handleFastStatusChange(issueId, newStatus) {
-    setIssues((prev) =>
-      prev.map((item) => (item.id === issueId ? { ...item, status: newStatus } : item))
-    );
-
+    setIssues((prev) => prev.map((item) => (item.id === issueId ? { ...item, status: newStatus } : item)));
     try {
       await updateIssue(issueId, { status: newStatus });
-    } catch {
-      console.warn("Backend offline during fast status change, saved locally.");
+    } catch (err) {
+      console.warn("Error updating status:", err.message);
+      loadIssues();
     }
   }
 
-  // Metrics for KPI Cards
   const metrics = useMemo(() => {
-    const active = issues.filter(
-      (i) => i.status === "open" || i.status === "in_progress" || i.status === "reopened"
-    ).length;
-    const criticalOrHigh = issues.filter(
-      (i) => i.priority === "critical" || i.priority === "high"
-    ).length;
-    const resolved = issues.filter(
-      (i) => i.status === "resolved" || i.status === "closed"
-    ).length;
+    const active = tabIssues.filter((i) => ["open", "in_progress", "reopened"].includes(i.status)).length;
+    const criticalOrHigh = tabIssues.filter((i) => ["critical", "high"].includes(i.priority)).length;
+    const resolved = tabIssues.filter((i) => ["resolved", "closed"].includes(i.status)).length;
+    return { total: tabIssues.length, active, criticalOrHigh, resolved };
+  }, [tabIssues]);
 
-    return { total, active, criticalOrHigh, resolved };
-  }, [issues, total]);
-
-  // Kanban Columns Data Categorization
   const kanbanColumns = useMemo(() => {
     return {
       todo: {
-        title: "📌 To Do / Open",
-        color: "#22c55e",
-        items: issues.filter((i) => i.status === "open" || i.status === "reopened"),
+        title: "To Do",
+        items: tabIssues.filter((i) => i.status === "open" || i.status === "reopened"),
       },
       in_progress: {
-        title: "⚡ In Progress",
-        color: "#f59e0b",
-        items: issues.filter((i) => i.status === "in_progress"),
+        title: "In Progress",
+        items: tabIssues.filter((i) => i.status === "in_progress"),
       },
       resolved: {
-        title: "🎯 Resolved",
-        color: "#6366f1",
-        items: issues.filter((i) => i.status === "resolved"),
+        title: "Resolved",
+        items: tabIssues.filter((i) => i.status === "resolved"),
       },
       closed: {
-        title: "✅ Done / Closed",
-        color: "#64748b",
-        items: issues.filter((i) => i.status === "closed"),
+        title: "Closed",
+        items: tabIssues.filter((i) => i.status === "closed"),
       },
     };
-  }, [issues]);
+  }, [tabIssues]);
 
   function resetForm() {
     setEditingId(null);
@@ -554,9 +503,9 @@ function MyIssues() {
     setDescription(issue.description || "");
     setPriority(issue.priority || "medium");
     setStatus(issue.status || "open");
-    setAssigneeId(issue.assignee_id || "");
-    setGroupId(issue.group_id || "");
-    setEstimatedHours(issue.estimated_hours || "");
+    setAssigneeId(issue.assignee_id ? String(issue.assignee_id) : "");
+    setGroupId(issue.group_id ? String(issue.group_id) : "");
+    setEstimatedHours(issue.estimated_hours ? String(issue.estimated_hours) : "");
     setDueDate(issue.due_date ? issue.due_date.substring(0, 10) : "");
     setShowDrawer(true);
   }
@@ -566,6 +515,7 @@ function MyIssues() {
       alert("Please enter a title for the issue.");
       return;
     }
+    if (!editingId) return;
 
     try {
       await updateIssue(editingId, {
@@ -578,11 +528,10 @@ function MyIssues() {
         due_date: dueDate || null,
         estimated_hours: estimatedHours ? Number(estimatedHours) : null,
       });
-
       setShowDrawer(false);
       loadIssues();
-    } catch {
-      console.warn("Backend offline during save, updated local state.");
+    } catch (err) {
+      console.warn("Error saving issue:", err.message);
       setIssues((prev) =>
         prev.map((i) =>
           i.id === editingId
@@ -592,10 +541,10 @@ function MyIssues() {
                 description,
                 priority,
                 status,
-                assignee_id: assigneeId ? Number(assigneeId) : null,
-                group_id: groupId ? Number(groupId) : null,
-                estimated_hours: estimatedHours ? Number(estimatedHours) : null,
-                due_date: dueDate || null,
+                assignee_id: assigneeId ? Number(assigneeId) : undefined,
+                group_id: groupId ? Number(groupId) : undefined,
+                estimated_hours: estimatedHours ? Number(estimatedHours) : undefined,
+                due_date: dueDate || undefined,
               }
             : i
         )
@@ -621,12 +570,11 @@ function MyIssues() {
         due_date: dueDate || null,
         estimated_hours: estimatedHours ? Number(estimatedHours) : null,
       });
-
       setShowCreateModal(false);
       resetForm();
       loadIssues();
-    } catch {
-      console.warn("Backend offline during create, created local issue.");
+    } catch (err) {
+      console.warn("Error creating issue:", err.message);
       const newObj = {
         id: Date.now(),
         title,
@@ -634,10 +582,10 @@ function MyIssues() {
         priority,
         status: "open",
         reporter_id: user?.id || 1,
-        assignee_id: assigneeId ? Number(assigneeId) : null,
-        group_id: groupId ? Number(groupId) : null,
-        estimated_hours: estimatedHours ? Number(estimatedHours) : null,
-        due_date: dueDate || null,
+        assignee_id: assigneeId ? Number(assigneeId) : undefined,
+        group_id: groupId ? Number(groupId) : undefined,
+        estimated_hours: estimatedHours ? Number(estimatedHours) : undefined,
+        due_date: dueDate || undefined,
       };
       setIssues((prev) => [newObj, ...prev]);
       setTotal((t) => t + 1);
@@ -649,11 +597,12 @@ function MyIssues() {
   async function handleDelete(id, e) {
     if (e) e.stopPropagation();
     if (!window.confirm("Are you sure you want to delete this issue?")) return;
+
     try {
       await deleteIssue(id);
       loadIssues();
-    } catch {
-      console.warn("Backend offline during delete, removed locally.");
+    } catch (err) {
+      console.warn("Error deleting issue:", err.message);
       setIssues((prev) => prev.filter((i) => i.id !== id));
       setTotal((t) => Math.max(0, t - 1));
       if (showDrawer && editingId === id) setShowDrawer(false);
@@ -668,7 +617,8 @@ function MyIssues() {
       await Promise.all(selectedIds.map((id) => deleteIssue(id)));
       setSelectedIds([]);
       loadIssues();
-    } catch {
+    } catch (err) {
+      console.warn("Error bulk deleting:", err.message);
       setIssues((prev) => prev.filter((i) => !selectedIds.includes(i.id)));
       setSelectedIds([]);
     }
@@ -676,21 +626,14 @@ function MyIssues() {
 
   function toggleSelectOne(id, e) {
     if (e) e.stopPropagation();
-    setSelectedIds((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-    );
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   }
 
-  const allSelected =
-    issues.length > 0 && issues.every((i) => selectedIds.includes(i.id));
+  const allSelected = tabIssues.length > 0 && tabIssues.every((i) => selectedIds.includes(i.id));
 
   function toggleSelectAll(e) {
     if (e) e.stopPropagation();
-    if (allSelected) {
-      setSelectedIds([]);
-    } else {
-      setSelectedIds(issues.map((i) => i.id));
-    }
+    setSelectedIds(allSelected ? [] : tabIssues.map((i) => i.id));
   }
 
   function clearFilters() {
@@ -700,270 +643,140 @@ function MyIssues() {
     setPage(1);
   }
 
+  const totalPages = Math.ceil(total / size) || 1;
+
   return (
-    <div style={{ maxWidth: "1400px", margin: "0 auto" }} className="animate-fade-in">
+    <div style={{ maxWidth: "1320px", margin: "0 auto", fontFamily: "inherit" }}>
       {/* PAGE HEADER */}
       <div
         style={{
           display: "flex",
           justifyContent: "space-between",
           alignItems: "flex-start",
-          marginBottom: "24px",
+          marginBottom: "20px",
           flexWrap: "wrap",
-          gap: "16px",
+          gap: "12px",
         }}
       >
         <div>
-          <div
-            style={{
-              fontSize: "13px",
-              color: "#64748b",
-              fontWeight: 500,
-              marginBottom: "4px",
-              display: "flex",
-              alignItems: "center",
-              gap: "6px",
-            }}
-          >
-            <span>Dashboard</span>
-            <span>/</span>
-            <span style={{ color: "#2563eb", fontWeight: 600 }}>My Issues</span>
-          </div>
-          <h1
-            style={{
-              margin: 0,
-              fontSize: "26px",
-              fontWeight: 800,
-              color: "#0f172a",
-              letterSpacing: "-0.02em",
-            }}
-          >
-            My Workspace Issues
-          </h1>
-          <p style={{ margin: "4px 0 0", color: "#64748b", fontSize: "14px" }}>
-            Click any row/card to open the <strong>Slide-Over Inspector Drawer</strong> or click status pills to fast-change status.
+          <h1 style={{ margin: 0, fontSize: "22px", fontWeight: 700, color: "#0f172a" }}>Issues</h1>
+          <p style={{ margin: "4px 0 0", color: "#64748b", fontSize: "13px" }}>
+            Track and manage issues assigned to you or reported by you.
           </p>
         </div>
 
-        <button
-          onClick={openCreateModal}
-          style={{
-            background: "linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)",
-            color: "#ffffff",
-            border: "none",
-            padding: "10px 20px",
-            borderRadius: "8px",
-            fontSize: "14px",
-            fontWeight: 700,
-            cursor: "pointer",
-            boxShadow: "0 4px 12px rgba(37, 99, 235, 0.25)",
-            display: "inline-flex",
-            alignItems: "center",
-            gap: "8px",
-            transition: "all 0.2s ease",
-          }}
-          onMouseEnter={(e) => (e.currentTarget.style.transform = "translateY(-1px)")}
-          onMouseLeave={(e) => (e.currentTarget.style.transform = "translateY(0)")}
-        >
-          <span style={{ fontSize: "18px", lineHeight: 1 }}>+</span> New Issue
+        <button style={ui.btnPrimary} onClick={openCreateModal}>
+          <Plus size={15} strokeWidth={2.5} />
+          New Issue
         </button>
       </div>
 
-      {/* KPI METRICS OVERVIEW */}
+      {/* TABS */}
+      <div style={{ display: "flex", gap: "4px", borderBottom: "1px solid #e5e7eb", marginBottom: "20px" }}>
+        {TABS.map((tab) => {
+          const active = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              onClick={() => {
+                setActiveTab(tab.id);
+                setSelectedIds([]);
+                setPage(1);
+              }}
+              style={{
+                border: "none",
+                background: "transparent",
+                padding: "10px 4px",
+                marginRight: "20px",
+                fontSize: "14px",
+                fontWeight: 600,
+                color: active ? "#111827" : "#6b7280",
+                borderBottom: active ? "2px solid #111827" : "2px solid transparent",
+                cursor: "pointer",
+              }}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* KPI METRICS */}
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-          gap: "16px",
-          marginBottom: "24px",
+          gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+          gap: "12px",
+          marginBottom: "20px",
         }}
       >
-        <div
-          style={{
-            background: "#ffffff",
-            padding: "18px 20px",
-            borderRadius: "12px",
-            border: "1px solid #e2e8f0",
-            boxShadow: "0 1px 3px rgba(0,0,0,0.05)",
-          }}
-        >
-          <div style={{ fontSize: "12px", color: "#64748b", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.05em" }}>
-            Total Loaded
+        {[
+          { label: "Total", value: metrics.total, color: "#0f172a" },
+          { label: "Active", value: metrics.active, color: "#b45309" },
+          { label: "High & Critical", value: metrics.criticalOrHigh, color: "#b91c1c" },
+          { label: "Resolved", value: metrics.resolved, color: "#15803d" },
+        ].map((m) => (
+          <div key={m.label} style={{ ...ui.card, padding: "14px 16px" }}>
+            <div style={ui.label}>{m.label}</div>
+            <div style={{ fontSize: "24px", fontWeight: 700, color: m.color, marginTop: "4px" }}>{m.value}</div>
           </div>
-          <div style={{ fontSize: "28px", fontWeight: 800, color: "#0f172a", marginTop: "4px" }}>
-            {metrics.total}
-          </div>
-          <div style={{ fontSize: "12px", color: "#2563eb", marginTop: "4px", fontWeight: 500 }}>
-            📌 In current view
-          </div>
-        </div>
-
-        <div
-          style={{
-            background: "#ffffff",
-            padding: "18px 20px",
-            borderRadius: "12px",
-            border: "1px solid #e2e8f0",
-            boxShadow: "0 1px 3px rgba(0,0,0,0.05)",
-          }}
-        >
-          <div style={{ fontSize: "12px", color: "#64748b", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.05em" }}>
-            Active Workload
-          </div>
-          <div style={{ fontSize: "28px", fontWeight: 800, color: "#b45309", marginTop: "4px" }}>
-            {metrics.active}
-          </div>
-          <div style={{ fontSize: "12px", color: "#d97706", marginTop: "4px", fontWeight: 500 }}>
-            🟡 Open or In-Progress
-          </div>
-        </div>
-
-        <div
-          style={{
-            background: "#ffffff",
-            padding: "18px 20px",
-            borderRadius: "12px",
-            border: "1px solid #fee2e2",
-            boxShadow: "0 1px 3px rgba(0,0,0,0.05)",
-          }}
-        >
-          <div style={{ fontSize: "12px", color: "#b91c1c", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.05em" }}>
-            High & Critical
-          </div>
-          <div style={{ fontSize: "28px", fontWeight: 800, color: "#dc2626", marginTop: "4px" }}>
-            {metrics.criticalOrHigh}
-          </div>
-          <div style={{ fontSize: "12px", color: "#ef4444", marginTop: "4px", fontWeight: 500 }}>
-            🔥 Needs immediate focus
-          </div>
-        </div>
-
-        <div
-          style={{
-            background: "#ffffff",
-            padding: "18px 20px",
-            borderRadius: "12px",
-            border: "1px solid #e2e8f0",
-            boxShadow: "0 1px 3px rgba(0,0,0,0.05)",
-          }}
-        >
-          <div style={{ fontSize: "12px", color: "#64748b", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.05em" }}>
-            Completed / Closed
-          </div>
-          <div style={{ fontSize: "28px", fontWeight: 800, color: "#16a34a", marginTop: "4px" }}>
-            {metrics.resolved}
-          </div>
-          <div style={{ fontSize: "12px", color: "#16a34a", marginTop: "4px", fontWeight: 500 }}>
-            ✅ Resolved items
-          </div>
-        </div>
+        ))}
       </div>
 
-      {/* FILTER & CONTROL BAR */}
+      {/* FILTER BAR */}
       <div
         style={{
-          background: "#ffffff",
-          borderRadius: "12px",
-          padding: "16px 20px",
-          border: "1px solid #e2e8f0",
-          marginBottom: "20px",
-          boxShadow: "0 1px 3px rgba(0,0,0,0.03)",
+          ...ui.card,
+          padding: "12px 16px",
+          marginBottom: "16px",
           display: "flex",
           flexWrap: "wrap",
-          gap: "14px",
+          gap: "10px",
           alignItems: "center",
           justifyContent: "space-between",
         }}
       >
-        <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", alignItems: "center", flex: 1 }}>
-          {/* Search Box */}
-          <div style={{ position: "relative", minWidth: "260px" }}>
-            <span
-              style={{
-                position: "absolute",
-                left: "12px",
-                top: "50%",
-                transform: "translateY(-50%)",
-                color: "#94a3b8",
-                fontSize: "14px",
-              }}
-            >
-              🔍
-            </span>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center", flex: 1 }}>
+          <div style={{ position: "relative", minWidth: "220px" }}>
+            <Search
+              size={14}
+              style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)", color: "#94a3b8" }}
+            />
             <input
-              placeholder="Search by title..."
+              placeholder="Search issues..."
               value={search}
               onChange={(e) => {
                 setPage(1);
                 setSearch(e.target.value);
               }}
-              style={{
-                width: "100%",
-                padding: "9px 12px 9px 36px",
-                borderRadius: "8px",
-                border: "1px solid #cbd5e1",
-                fontSize: "14px",
-                outline: "none",
-                fontFamily: "inherit",
-              }}
+              style={{ ...ui.input, paddingLeft: "30px" }}
             />
           </div>
 
-          {/* Quick Status Chips */}
-          <div style={{ display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap" }}>
-            {[
-              { id: "", label: "All Status" },
-              { id: "open", label: "Open" },
-              { id: "in_progress", label: "In Progress" },
-              { id: "resolved", label: "Resolved" },
-              { id: "closed", label: "Closed" },
-            ].map((chip) => {
-              const active = statusFilter === chip.id;
-              return (
-                <button
-                  key={chip.id}
-                  onClick={() => {
-                    setPage(1);
-                    setStatusFilter(chip.id);
-                  }}
-                  style={{
-                    padding: "6px 14px",
-                    borderRadius: "20px",
-                    fontSize: "13px",
-                    fontWeight: 600,
-                    border: active ? "1px solid #2563eb" : "1px solid #e2e8f0",
-                    background: active ? "#eff6ff" : "#ffffff",
-                    color: active ? "#2563eb" : "#64748b",
-                    cursor: "pointer",
-                    transition: "all 0.15s ease",
-                  }}
-                >
-                  {chip.label}
-                </button>
-              );
-            })}
-          </div>
+          <select
+            value={statusFilter}
+            onChange={(e) => {
+              setPage(1);
+              setStatusFilter(e.target.value);
+            }}
+            style={{ ...ui.input, width: "auto", cursor: "pointer" }}
+          >
+            <option value="">All statuses</option>
+            <option value="open">Open</option>
+            <option value="in_progress">In Progress</option>
+            <option value="resolved">Resolved</option>
+            <option value="closed">Closed</option>
+          </select>
 
-          {/* Priority Select Filter */}
           <select
             value={priorityFilter}
             onChange={(e) => {
               setPage(1);
               setPriorityFilter(e.target.value);
             }}
-            style={{
-              padding: "8px 12px",
-              borderRadius: "8px",
-              border: "1px solid #cbd5e1",
-              fontSize: "13px",
-              fontWeight: 500,
-              color: "#334155",
-              background: "#ffffff",
-              cursor: "pointer",
-              outline: "none",
-            }}
+            style={{ ...ui.input, width: "auto", cursor: "pointer" }}
           >
-            <option value="">All Priorities</option>
+            <option value="">All priorities</option>
             <option value="critical">Critical</option>
             <option value="high">High</option>
             <option value="medium">Medium</option>
@@ -971,86 +784,41 @@ function MyIssues() {
           </select>
 
           {(search || statusFilter || priorityFilter) && (
-            <button
-              onClick={clearFilters}
-              style={{
-                padding: "8px 12px",
-                borderRadius: "8px",
-                border: "none",
-                background: "#f1f5f9",
-                color: "#64748b",
-                fontSize: "13px",
-                fontWeight: 600,
-                cursor: "pointer",
-              }}
-            >
-              Reset Filters
+            <button onClick={clearFilters} style={{ ...ui.btnSecondary, border: "none", background: "#f1f5f9" }}>
+              Reset
             </button>
           )}
         </div>
 
-        {/* Action Controls & View Switcher */}
         <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
           {selectedIds.length > 0 && (
-            <button
-              onClick={handleBulkDelete}
-              style={{
-                background: "#ef4444",
-                color: "#ffffff",
-                border: "none",
-                borderRadius: "8px",
-                padding: "8px 14px",
-                fontSize: "13px",
-                fontWeight: 700,
-                cursor: "pointer",
-              }}
-            >
-              Delete Selected ({selectedIds.length})
+            <button onClick={handleBulkDelete} style={ui.btnDanger}>
+              <Trash2 size={12} />
+              Delete ({selectedIds.length})
             </button>
           )}
 
-          {/* View Mode Toggle */}
-          <div
-            style={{
-              display: "flex",
-              background: "#f1f5f9",
-              borderRadius: "8px",
-              padding: "3px",
-              border: "1px solid #e2e8f0",
-            }}
-          >
-            <button
-              onClick={() => setViewMode("table")}
-              style={{
-                border: "none",
-                background: viewMode === "table" ? "#ffffff" : "transparent",
-                color: viewMode === "table" ? "#0f172a" : "#64748b",
-                boxShadow: viewMode === "table" ? "0 1px 2px rgba(0,0,0,0.06)" : "none",
-                padding: "6px 12px",
-                borderRadius: "6px",
-                fontSize: "13px",
-                fontWeight: 600,
-                cursor: "pointer",
-              }}
-            >
-              📋 Table
-            </button>
-            <button
-              onClick={() => setViewMode("kanban")}
-              style={{
-                border: "none",
-                background: viewMode === "kanban" ? "#ffffff" : "transparent",
-                color: viewMode === "kanban" ? "#0f172a" : "#64748b",
-                boxShadow: viewMode === "kanban" ? "0 1px 2px rgba(0,0,0,0.06)" : "none",
-                padding: "6px 12px",
-                borderRadius: "6px",
-                fontSize: "13px",
-                fontWeight: 600,
-                cursor: "pointer",
-              }}
-            >
-              📊 Kanban Board
-            </button>
+          <div style={{ display: "flex", background: "#f1f5f9", borderRadius: "6px", padding: "2px" }}>
+            {["table", "kanban"].map((mode) => (
+              <button
+                key={mode}
+                onClick={() => setViewMode(mode)}
+                style={{
+                  border: "none",
+                  background: viewMode === mode ? "#ffffff" : "transparent",
+                  color: viewMode === mode ? "#0f172a" : "#64748b",
+                  boxShadow: viewMode === mode ? "0 1px 2px rgba(0,0,0,0.06)" : "none",
+                  padding: "6px 12px",
+                  borderRadius: "5px",
+                  fontSize: "12px",
+                  fontWeight: 600,
+                  cursor: "pointer",
+                  textTransform: "capitalize",
+                }}
+              >
+                {mode}
+              </button>
+            ))}
           </div>
         </div>
       </div>
@@ -1059,115 +827,58 @@ function MyIssues() {
       {error && (
         <div
           style={{
-            padding: "16px",
-            borderRadius: "10px",
+            padding: "12px 16px",
+            borderRadius: "8px",
             background: "#fef2f2",
             border: "1px solid #fecaca",
-            color: "#dc2626",
-            fontWeight: 600,
-            marginBottom: "20px",
+            color: "#b91c1c",
+            fontSize: "13px",
+            fontWeight: 500,
+            marginBottom: "16px",
           }}
         >
-          ⚠️ {error}
+          {error}
         </div>
       )}
 
-      {/* MAIN CONTENT AREA */}
+      {/* MAIN CONTENT */}
       {loading ? (
-        <div
-          style={{
-            background: "#ffffff",
-            borderRadius: "12px",
-            padding: "60px",
-            textAlign: "center",
-            color: "#64748b",
-            fontWeight: 600,
-            fontSize: "16px",
-            border: "1px solid #e2e8f0",
-          }}
-        >
-          Loading workspace issues...
+        <div style={{ ...ui.card, padding: "60px", textAlign: "center", color: "#64748b", fontSize: "14px" }}>
+          Loading issues...
         </div>
-      ) : issues.length === 0 ? (
-        <div
-          style={{
-            background: "#ffffff",
-            borderRadius: "12px",
-            padding: "60px 20px",
-            textAlign: "center",
-            border: "1px solid #e2e8f0",
-          }}
-        >
-          <div style={{ fontSize: "40px", marginBottom: "12px" }}>📂</div>
-          <h3 style={{ margin: 0, color: "#0f172a", fontSize: "18px" }}>No Issues Found</h3>
-          <p style={{ margin: "6px 0 16px", color: "#64748b", fontSize: "14px" }}>
-            No tickets match your filter criteria or search query.
+      ) : tabIssues.length === 0 ? (
+        <div style={{ ...ui.card, padding: "60px 20px", textAlign: "center" }}>
+          <h3 style={{ margin: 0, color: "#0f172a", fontSize: "16px", fontWeight: 600 }}>No issues found</h3>
+          <p style={{ margin: "6px 0 16px", color: "#64748b", fontSize: "13px" }}>
+            {activeTab === "assigned"
+              ? "No issues are currently assigned to you."
+              : "You haven't reported any issues yet."}
           </p>
-          <button
-            onClick={openCreateModal}
-            style={{
-              background: "#2563eb",
-              color: "#fff",
-              border: "none",
-              padding: "9px 18px",
-              borderRadius: "6px",
-              fontWeight: 600,
-              cursor: "pointer",
-            }}
-          >
-            + Create First Issue
+          <button onClick={openCreateModal} style={ui.btnPrimary}>
+            <Plus size={14} strokeWidth={2.5} />
+            Create Issue
           </button>
         </div>
       ) : viewMode === "table" ? (
-        /* TABLE VIEW */
-        <div
-          style={{
-            background: "#ffffff",
-            borderRadius: "12px",
-            overflow: "hidden",
-            border: "1px solid #e2e8f0",
-            boxShadow: "0 2px 4px rgba(0,0,0,0.02)",
-          }}
-        >
+        <div style={{ ...ui.card, overflow: "hidden" }}>
           <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left" }}>
             <thead>
-              <tr style={{ background: "#f8fafc", borderBottom: "1px solid #e2e8f0" }}>
-                <th style={{ padding: "14px 16px", width: "40px" }}>
-                  <input
-                    type="checkbox"
-                    checked={allSelected}
-                    onChange={toggleSelectAll}
-                    style={{ cursor: "pointer" }}
-                  />
+              <tr style={{ background: "#f8fafc", borderBottom: "1px solid #e5e7eb" }}>
+                <th style={{ padding: "10px 14px", width: "36px" }}>
+                  <input type="checkbox" checked={allSelected} onChange={toggleSelectAll} style={{ cursor: "pointer" }} />
                 </th>
-                <th style={{ padding: "14px 16px", fontSize: "12px", fontWeight: 700, color: "#475569", textTransform: "uppercase" }}>
-                  ID
-                </th>
-                <th style={{ padding: "14px 16px", fontSize: "12px", fontWeight: 700, color: "#475569", textTransform: "uppercase" }}>
-                  Title
-                </th>
-                <th style={{ padding: "14px 16px", fontSize: "12px", fontWeight: 700, color: "#475569", textTransform: "uppercase" }}>
-                  Fast Status
-                </th>
-                <th style={{ padding: "14px 16px", fontSize: "12px", fontWeight: 700, color: "#475569", textTransform: "uppercase" }}>
-                  Priority
-                </th>
-                <th style={{ padding: "14px 16px", fontSize: "12px", fontWeight: 700, color: "#475569", textTransform: "uppercase" }}>
-                  Due Urgency
-                </th>
-                <th style={{ padding: "14px 16px", fontSize: "12px", fontWeight: 700, color: "#475569", textTransform: "uppercase" }}>
-                  Reporter
-                </th>
-                <th style={{ padding: "14px 16px", fontSize: "12px", fontWeight: 700, color: "#475569", textTransform: "uppercase" }}>
-                  Assignee
-                </th>
-                <th style={{ padding: "14px 16px", fontSize: "12px", fontWeight: 700, color: "#475569", textTransform: "uppercase", textAlign: "right" }}>
+                {["ID", "Title", "Status", "Priority", "Due Date", "Reporter", "Assignee"].map((h) => (
+                  <th key={h} style={{ padding: "10px 14px", fontSize: "11px", fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: "0.03em" }}>
+                    {h}
+                  </th>
+                ))}
+                <th style={{ padding: "10px 14px", fontSize: "11px", fontWeight: 700, color: "#64748b", textTransform: "uppercase", textAlign: "right" }}>
                   Actions
                 </th>
               </tr>
             </thead>
             <tbody>
-              {issues.map((issue) => {
+              {tabIssues.map((issue) => {
                 const isSelected = selectedIds.includes(issue.id);
                 return (
                   <tr
@@ -1175,68 +886,41 @@ function MyIssues() {
                     onClick={() => openDrawer(issue)}
                     style={{
                       borderBottom: "1px solid #f1f5f9",
-                      background: isSelected ? "#eff6ff" : "transparent",
+                      background: isSelected ? "#f8fafc" : "transparent",
                       cursor: "pointer",
-                      transition: "background 0.15s ease",
                     }}
-                    onMouseEnter={(e) => {
-                      if (!isSelected) e.currentTarget.style.background = "#f8fafc";
-                    }}
-                    onMouseLeave={(e) => {
-                      if (!isSelected) e.currentTarget.style.background = "transparent";
-                    }}
+                    onMouseEnter={(e) => { if (!isSelected) e.currentTarget.style.background = "#fafafa"; }}
+                    onMouseLeave={(e) => { if (!isSelected) e.currentTarget.style.background = "transparent"; }}
                   >
-                    <td style={{ padding: "14px 16px" }}>
-                      <input
-                        type="checkbox"
-                        checked={isSelected}
-                        onChange={(e) => toggleSelectOne(issue.id, e)}
-                        style={{ cursor: "pointer" }}
-                      />
+                    <td style={{ padding: "12px 14px" }}>
+                      <input type="checkbox" checked={isSelected} onChange={(e) => toggleSelectOne(issue.id, e)} style={{ cursor: "pointer" }} />
                     </td>
-                    <td style={{ padding: "14px 16px", fontSize: "13px", fontWeight: 700, color: "#2563eb" }}>
+                    <td style={{ padding: "12px 14px", fontSize: "13px", fontWeight: 600, color: "#64748b" }}>
                       #{issue.id}
                     </td>
-                    <td style={{ padding: "14px 16px", fontSize: "14px", fontWeight: 600, color: "#0f172a", maxWidth: "300px" }}>
+                    <td style={{ padding: "12px 14px", fontSize: "13px", fontWeight: 600, color: "#0f172a", maxWidth: "320px" }}>
                       {issue.title}
                     </td>
-                    <td style={{ padding: "14px 16px" }}>
-                      <InlineStatusPill
-                        status={issue.status}
-                        onStatusChange={(newSt) => handleFastStatusChange(issue.id, newSt)}
-                      />
+                    <td style={{ padding: "12px 14px" }}>
+                      <StatusPill status={issue.status} onChange={(newSt) => handleFastStatusChange(issue.id, newSt)} />
                     </td>
-                    <td style={{ padding: "14px 16px" }}>
-                      <PriorityPill priority={issue.priority} />
+                    <td style={{ padding: "12px 14px" }}>
+                      <PriorityLabel priority={issue.priority} />
                     </td>
-                    <td style={{ padding: "14px 16px" }}>
+                    <td style={{ padding: "12px 14px" }}>
                       <DueDateBadge dueDate={issue.due_date} />
                     </td>
-                    <td style={{ padding: "14px 16px" }}>
-                      <UserBadge id={issue.reporter_id} fallbackRole="Reporter" />
+                    <td style={{ padding: "12px 14px" }}>
+                      <UserBadge id={issue.reporter_id} />
                     </td>
-                    <td style={{ padding: "14px 16px" }}>
-                      <UserBadge id={issue.assignee_id} fallbackRole="Assignee" />
+                    <td style={{ padding: "12px 14px" }}>
+                      <UserBadge id={issue.assignee_id} />
                     </td>
-                    <td style={{ padding: "14px 16px", textAlign: "right" }}>
-                      <div style={{ display: "inline-flex", gap: "6px" }}>
-                        <button
-                          onClick={(e) => handleDelete(issue.id, e)}
-                          title="Delete Issue"
-                          style={{
-                            padding: "5px 10px",
-                            borderRadius: "6px",
-                            border: "1px solid #fecaca",
-                            background: "#fef2f2",
-                            fontSize: "12px",
-                            fontWeight: 600,
-                            color: "#dc2626",
-                            cursor: "pointer",
-                          }}
-                        >
-                          Delete
-                        </button>
-                      </div>
+                    <td style={{ padding: "12px 14px", textAlign: "right" }}>
+                      <button onClick={(e) => handleDelete(issue.id, e)} title="Delete issue" style={ui.btnDanger}>
+                        <Trash2 size={12} />
+                        Delete
+                      </button>
                     </td>
                   </tr>
                 );
@@ -1245,134 +929,51 @@ function MyIssues() {
           </table>
         </div>
       ) : (
-        /* KANBAN BOARD VIEW */
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
-            gap: "20px",
-            alignItems: "start",
-          }}
-        >
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "16px", alignItems: "start" }}>
           {Object.keys(kanbanColumns).map((colKey) => {
             const col = kanbanColumns[colKey];
             return (
-              <div
-                key={colKey}
-                style={{
-                  background: "#f8fafc",
-                  borderRadius: "12px",
-                  border: "1px solid #e2e8f0",
-                  padding: "16px",
-                  minHeight: "450px",
-                }}
-              >
-                {/* Column Header */}
+              <div key={colKey} style={{ ...ui.card, background: "#f8fafc", padding: "14px", minHeight: "420px" }}>
                 <div
                   style={{
                     display: "flex",
                     justifyContent: "space-between",
                     alignItems: "center",
-                    marginBottom: "16px",
-                    paddingBottom: "10px",
-                    borderBottom: `2px solid ${col.color}`,
+                    marginBottom: "12px",
+                    paddingBottom: "8px",
+                    borderBottom: "1px solid #e5e7eb",
                   }}
                 >
-                  <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                    <span style={{ fontSize: "14px", fontWeight: 800, color: "#0f172a" }}>
-                      {col.title}
-                    </span>
-                  </div>
-                  <span
-                    style={{
-                      background: "#ffffff",
-                      border: "1px solid #cbd5e1",
-                      borderRadius: "12px",
-                      padding: "2px 8px",
-                      fontSize: "12px",
-                      fontWeight: 700,
-                      color: "#475569",
-                    }}
-                  >
+                  <span style={{ fontSize: "13px", fontWeight: 700, color: "#0f172a" }}>{col.title}</span>
+                  <span style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: "10px", padding: "1px 8px", fontSize: "11px", fontWeight: 700, color: "#64748b" }}>
                     {col.items.length}
                   </span>
                 </div>
 
-                {/* Column Cards List */}
-                <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+                <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
                   {col.items.length === 0 ? (
-                    <div
-                      style={{
-                        padding: "30px 10px",
-                        textAlign: "center",
-                        fontSize: "13px",
-                        color: "#94a3b8",
-                        border: "2px dashed #e2e8f0",
-                        borderRadius: "8px",
-                      }}
-                    >
-                      No issues in this stage
+                    <div style={{ padding: "24px 8px", textAlign: "center", fontSize: "12px", color: "#94a3b8", border: "1px dashed #e2e8f0", borderRadius: "6px" }}>
+                      No issues
                     </div>
                   ) : (
                     col.items.map((item) => (
                       <div
                         key={item.id}
                         onClick={() => openDrawer(item)}
-                        style={{
-                          background: "#ffffff",
-                          borderRadius: "10px",
-                          padding: "14px 16px",
-                          border: "1px solid #e2e8f0",
-                          boxShadow: "0 1px 3px rgba(0,0,0,0.04)",
-                          cursor: "pointer",
-                          transition: "transform 0.15s ease, boxShadow 0.15s ease",
-                        }}
-                        onMouseEnter={(e) => {
-                          e.currentTarget.style.transform = "translateY(-2px)";
-                          e.currentTarget.style.boxShadow = "0 6px 12px rgba(0,0,0,0.06)";
-                        }}
-                        onMouseLeave={(e) => {
-                          e.currentTarget.style.transform = "translateY(0)";
-                          e.currentTarget.style.boxShadow = "0 1px 3px rgba(0,0,0,0.04)";
-                        }}
+                        style={{ ...ui.card, padding: "12px 14px", cursor: "pointer" }}
+                        onMouseEnter={(e) => (e.currentTarget.style.borderColor = "#cbd5e1")}
+                        onMouseLeave={(e) => (e.currentTarget.style.borderColor = "#e5e7eb")}
                       >
-                        <div
-                          style={{
-                            display: "flex",
-                            justifyContent: "space-between",
-                            alignItems: "center",
-                            marginBottom: "8px",
-                          }}
-                        >
-                          <span style={{ fontSize: "11px", fontWeight: 800, color: "#2563eb" }}>
-                            #{item.id}
-                          </span>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
+                          <span style={{ fontSize: "11px", fontWeight: 700, color: "#64748b" }}>#{item.id}</span>
                           <DueDateBadge dueDate={item.due_date} />
                         </div>
-
-                        <h4
-                          style={{
-                            margin: "0 0 10px 0",
-                            fontSize: "14px",
-                            fontWeight: 700,
-                            color: "#0f172a",
-                            lineHeight: "1.4",
-                          }}
-                        >
+                        <h4 style={{ margin: "0 0 10px 0", fontSize: "13px", fontWeight: 600, color: "#0f172a", lineHeight: "1.4" }}>
                           {item.title}
                         </h4>
-
-                        <div
-                          style={{
-                            display: "flex",
-                            justifyContent: "space-between",
-                            alignItems: "center",
-                            paddingTop: "10px",
-                            borderTop: "1px solid #f1f5f9",
-                          }}
-                        >
-                          <PriorityPill priority={item.priority} />
-                          <UserBadge id={item.assignee_id} fallbackRole="Assignee" />
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingTop: "8px", borderTop: "1px solid #f1f5f9" }}>
+                          <PriorityLabel priority={item.priority} />
+                          <UserBadge id={item.assignee_id} />
                         </div>
                       </div>
                     ))
@@ -1385,183 +986,68 @@ function MyIssues() {
       )}
 
       {/* PAGINATION */}
-      <div
-        style={{
-          marginTop: "24px",
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          flexWrap: "wrap",
-          gap: "12px",
-        }}
-      >
-        <span style={{ fontSize: "14px", color: "#64748b", fontWeight: 500 }}>
-          Showing <strong>{issues.length}</strong> of <strong>{total}</strong> issues
+      <div style={{ marginTop: "20px", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px" }}>
+        <span style={{ fontSize: "13px", color: "#64748b" }}>
+          Showing <strong>{tabIssues.length}</strong> of <strong>{total}</strong> issues
         </span>
 
         <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
           <button
             disabled={page === 1}
             onClick={() => setPage((p) => Math.max(1, p - 1))}
-            style={{
-              padding: "8px 14px",
-              borderRadius: "8px",
-              border: "1px solid #cbd5e1",
-              background: page === 1 ? "#f1f5f9" : "#ffffff",
-              color: page === 1 ? "#94a3b8" : "#334155",
-              fontSize: "13px",
-              fontWeight: 600,
-              cursor: page === 1 ? "not-allowed" : "pointer",
-            }}
+            style={{ ...ui.btnSecondary, opacity: page === 1 ? 0.5 : 1, cursor: page === 1 ? "not-allowed" : "pointer" }}
           >
-            ← Previous
+            Previous
           </button>
-
-          <span style={{ fontSize: "14px", fontWeight: 600, color: "#334155", padding: "0 8px" }}>
+          <span style={{ fontSize: "13px", fontWeight: 600, color: "#334155", padding: "0 4px" }}>
             Page {page} of {totalPages}
           </span>
-
           <button
             disabled={page >= totalPages}
             onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-            style={{
-              padding: "8px 14px",
-              borderRadius: "8px",
-              border: "1px solid #cbd5e1",
-              background: page >= totalPages ? "#f1f5f9" : "#ffffff",
-              color: page >= totalPages ? "#94a3b8" : "#334155",
-              fontSize: "13px",
-              fontWeight: 600,
-              cursor: page >= totalPages ? "not-allowed" : "pointer",
-            }}
+            style={{ ...ui.btnSecondary, opacity: page >= totalPages ? 0.5 : 1, cursor: page >= totalPages ? "not-allowed" : "pointer" }}
           >
-            Next →
+            Next
           </button>
         </div>
       </div>
 
-      {/* SLIDE-OVER INSPECTOR DRAWER (RIGHT-HAND SIDE PANEL) */}
+      {/* ISSUE DRAWER */}
       {showDrawer && (
         <div
-          style={{
-            position: "fixed",
-            inset: 0,
-            background: "rgba(15, 23, 42, 0.4)",
-            backdropFilter: "blur(4px)",
-            zIndex: 9999,
-            display: "flex",
-            justifyContent: "flex-end",
-          }}
+          style={{ position: "fixed", inset: 0, background: "rgba(15, 23, 42, 0.35)", zIndex: 9999, display: "flex", justifyContent: "flex-end" }}
           onClick={() => setShowDrawer(false)}
         >
           <div
-            className="animate-slide-in-right"
             onClick={(e) => e.stopPropagation()}
-            style={{
-              width: "100%",
-              maxWidth: "540px",
-              height: "100vh",
-              background: "#ffffff",
-              boxShadow: "-10px 0 30px rgba(0, 0, 0, 0.15)",
-              display: "flex",
-              flexDirection: "column",
-              overflow: "hidden",
-            }}
+            style={{ width: "100%", maxWidth: "500px", height: "100vh", background: "#ffffff", boxShadow: "-8px 0 24px rgba(0,0,0,0.1)", display: "flex", flexDirection: "column" }}
           >
-            {/* Drawer Header */}
-            <div
-              style={{
-                padding: "20px 24px",
-                borderBottom: "1px solid #e2e8f0",
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                background: "#f8fafc",
-              }}
-            >
-              <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                <span style={{ background: "#eff6ff", color: "#2563eb", fontWeight: 800, fontSize: "13px", padding: "4px 8px", borderRadius: "6px" }}>
-                  Issue #{editingId}
-                </span>
-                <span style={{ fontSize: "13px", color: "#64748b", fontWeight: 600 }}>Inspector</span>
-              </div>
-
+            <div style={{ padding: "16px 20px", borderBottom: "1px solid #e5e7eb", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <span style={{ fontSize: "13px", fontWeight: 700, color: "#64748b" }}>Issue #{editingId}</span>
               <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-                <button
-                  onClick={(e) => handleDelete(editingId, e)}
-                  title="Delete Issue"
-                  style={{
-                    border: "none",
-                    background: "#fee2e2",
-                    color: "#b91c1c",
-                    padding: "6px 12px",
-                    borderRadius: "6px",
-                    fontSize: "12px",
-                    fontWeight: 700,
-                    cursor: "pointer",
-                  }}
-                >
+                <button onClick={(e) => editingId && handleDelete(editingId, e)} style={ui.btnDanger}>
+                  <Trash2 size={12} />
                   Delete
                 </button>
                 <button
                   onClick={() => setShowDrawer(false)}
-                  style={{
-                    border: "none",
-                    background: "#e2e8f0",
-                    borderRadius: "50%",
-                    width: "30px",
-                    height: "30px",
-                    fontSize: "14px",
-                    cursor: "pointer",
-                    color: "#475569",
-                  }}
+                  style={{ border: "none", background: "#f1f5f9", borderRadius: "6px", width: "28px", height: "28px", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}
                 >
-                  ✕
+                  <X size={14} />
                 </button>
               </div>
             </div>
 
-            {/* Drawer Body */}
-            <div style={{ flex: 1, padding: "24px", overflowY: "auto" }}>
-              <div style={{ marginBottom: "20px" }}>
-                <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "#64748b", textTransform: "uppercase", marginBottom: "6px" }}>
-                  Issue Title
-                </label>
-                <input
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  style={{
-                    width: "100%",
-                    padding: "10px 14px",
-                    borderRadius: "8px",
-                    border: "1px solid #cbd5e1",
-                    fontSize: "15px",
-                    fontWeight: 700,
-                    color: "#0f172a",
-                    outline: "none",
-                    fontFamily: "inherit",
-                  }}
-                />
+            <div style={{ flex: 1, padding: "20px", overflowY: "auto" }}>
+              <div style={{ marginBottom: "18px" }}>
+                <label style={ui.label}>Title</label>
+                <input value={title} onChange={(e) => setTitle(e.target.value)} style={{ ...ui.input, marginTop: "6px", fontSize: "14px", fontWeight: 600 }} />
               </div>
 
-              {/* Status & Priority Quick Bar */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "14px", marginBottom: "20px", background: "#f8fafc", padding: "14px", borderRadius: "10px", border: "1px solid #e2e8f0" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginBottom: "18px" }}>
                 <div>
-                  <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "#64748b", marginBottom: "4px" }}>
-                    Status
-                  </label>
-                  <select
-                    value={status}
-                    onChange={(e) => setStatus(e.target.value)}
-                    style={{
-                      width: "100%",
-                      padding: "8px 10px",
-                      borderRadius: "6px",
-                      border: "1px solid #cbd5e1",
-                      fontSize: "13px",
-                      fontWeight: 600,
-                    }}
-                  >
+                  <label style={ui.label}>Status</label>
+                  <select value={status} onChange={(e) => setStatus(e.target.value)} style={{ ...ui.input, marginTop: "6px", cursor: "pointer" }}>
                     <option value="open">Open</option>
                     <option value="in_progress">In Progress</option>
                     <option value="resolved">Resolved</option>
@@ -1569,23 +1055,9 @@ function MyIssues() {
                     <option value="reopened">Reopened</option>
                   </select>
                 </div>
-
                 <div>
-                  <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "#64748b", marginBottom: "4px" }}>
-                    Priority
-                  </label>
-                  <select
-                    value={priority}
-                    onChange={(e) => setPriority(e.target.value)}
-                    style={{
-                      width: "100%",
-                      padding: "8px 10px",
-                      borderRadius: "6px",
-                      border: "1px solid #cbd5e1",
-                      fontSize: "13px",
-                      fontWeight: 600,
-                    }}
-                  >
+                  <label style={ui.label}>Priority</label>
+                  <select value={priority} onChange={(e) => setPriority(e.target.value)} style={{ ...ui.input, marginTop: "6px", cursor: "pointer" }}>
                     <option value="low">Low</option>
                     <option value="medium">Medium</option>
                     <option value="high">High</option>
@@ -1594,257 +1066,88 @@ function MyIssues() {
                 </div>
               </div>
 
-              {/* Description */}
-              <div style={{ marginBottom: "20px" }}>
-                <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "#64748b", textTransform: "uppercase", marginBottom: "6px" }}>
-                  Description & Context
-                </label>
+              <div style={{ marginBottom: "18px" }}>
+                <label style={ui.label}>Description</label>
                 <textarea
                   rows={5}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="Add detailed information..."
-                  style={{
-                    width: "100%",
-                    padding: "10px 14px",
-                    borderRadius: "8px",
-                    border: "1px solid #cbd5e1",
-                    fontSize: "14px",
-                    outline: "none",
-                    resize: "vertical",
-                    fontFamily: "inherit",
-                    lineHeight: "1.5",
-                  }}
+                  style={{ ...ui.input, marginTop: "6px", resize: "vertical", lineHeight: "1.5" }}
                 />
               </div>
 
-              {/* Meta Grid */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", marginBottom: "20px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
                 <div>
-                  <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "#64748b", marginBottom: "4px" }}>
-                    Assignee ID
-                  </label>
-                  <input
-                    type="number"
-                    value={assigneeId}
-                    onChange={(e) => setAssigneeId(e.target.value)}
-                    style={{
-                      width: "100%",
-                      padding: "8px 12px",
-                      borderRadius: "6px",
-                      border: "1px solid #cbd5e1",
-                      fontSize: "13px",
-                    }}
-                  />
+                  <label style={ui.label}>Assignee ID</label>
+                  <input type="number" value={assigneeId} onChange={(e) => setAssigneeId(e.target.value)} style={{ ...ui.input, marginTop: "6px" }} />
                 </div>
-
                 <div>
-                  <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "#64748b", marginBottom: "4px" }}>
-                    Group ID
-                  </label>
-                  <input
-                    type="number"
-                    value={groupId}
-                    onChange={(e) => setGroupId(e.target.value)}
-                    style={{
-                      width: "100%",
-                      padding: "8px 12px",
-                      borderRadius: "6px",
-                      border: "1px solid #cbd5e1",
-                      fontSize: "13px",
-                    }}
-                  />
+                  <label style={ui.label}>Group ID</label>
+                  <input type="number" value={groupId} onChange={(e) => setGroupId(e.target.value)} style={{ ...ui.input, marginTop: "6px" }} />
                 </div>
-
                 <div>
-                  <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "#64748b", marginBottom: "4px" }}>
-                    Estimated Hours
-                  </label>
-                  <input
-                    type="number"
-                    value={estimatedHours}
-                    onChange={(e) => setEstimatedHours(e.target.value)}
-                    style={{
-                      width: "100%",
-                      padding: "8px 12px",
-                      borderRadius: "6px",
-                      border: "1px solid #cbd5e1",
-                      fontSize: "13px",
-                    }}
-                  />
+                  <label style={ui.label}>Estimated Hours</label>
+                  <input type="number" value={estimatedHours} onChange={(e) => setEstimatedHours(e.target.value)} style={{ ...ui.input, marginTop: "6px" }} />
                 </div>
-
                 <div>
-                  <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "#64748b", marginBottom: "4px" }}>
-                    Due Date
-                  </label>
-                  <input
-                    type="date"
-                    value={dueDate}
-                    onChange={(e) => setDueDate(e.target.value)}
-                    style={{
-                      width: "100%",
-                      padding: "8px 12px",
-                      borderRadius: "6px",
-                      border: "1px solid #cbd5e1",
-                      fontSize: "13px",
-                    }}
-                  />
+                  <label style={ui.label}>Due Date</label>
+                  <input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} style={{ ...ui.input, marginTop: "6px" }} />
                 </div>
               </div>
             </div>
 
-            {/* Drawer Footer */}
-            <div
-              style={{
-                padding: "16px 24px",
-                borderTop: "1px solid #e2e8f0",
-                display: "flex",
-                justifyContent: "flex-end",
-                gap: "12px",
-                background: "#f8fafc",
-              }}
-            >
-              <button
-                onClick={() => setShowDrawer(false)}
-                style={{
-                  padding: "9px 18px",
-                  borderRadius: "8px",
-                  border: "1px solid #cbd5e1",
-                  background: "#ffffff",
-                  color: "#475569",
-                  fontWeight: 600,
-                  fontSize: "14px",
-                  cursor: "pointer",
-                }}
-              >
-                Cancel
-              </button>
-
-              <button
-                onClick={handleSaveDrawer}
-                style={{
-                  padding: "9px 22px",
-                  borderRadius: "8px",
-                  border: "none",
-                  background: "#2563eb",
-                  color: "#ffffff",
-                  fontWeight: 700,
-                  fontSize: "14px",
-                  cursor: "pointer",
-                }}
-              >
-                Save Changes
-              </button>
+            <div style={{ padding: "14px 20px", borderTop: "1px solid #e5e7eb", display: "flex", justifyContent: "flex-end", gap: "10px" }}>
+              <button onClick={() => setShowDrawer(false)} style={ui.btnSecondary}>Cancel</button>
+              <button onClick={handleSaveDrawer} style={ui.btnPrimary}>Save Changes</button>
             </div>
           </div>
         </div>
       )}
 
-      {/* CREATE NEW ISSUE MODAL */}
+      {/* CREATE ISSUE MODAL */}
       {showCreateModal && (
         <div
-          style={{
-            position: "fixed",
-            inset: 0,
-            background: "rgba(15, 23, 42, 0.55)",
-            backdropFilter: "blur(6px)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            zIndex: 9999,
-            padding: "20px",
-          }}
+          style={{ position: "fixed", inset: 0, background: "rgba(15, 23, 42, 0.45)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 9999, padding: "20px" }}
         >
-          <div
-            style={{
-              width: "100%",
-              maxWidth: "600px",
-              background: "#ffffff",
-              borderRadius: "16px",
-              boxShadow: "0 20px 25px -5px rgba(0, 0, 0, 0.1)",
-              overflow: "hidden",
-            }}
-          >
-            <div
-              style={{
-                padding: "20px 24px",
-                borderBottom: "1px solid #e2e8f0",
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-              }}
-            >
-              <h2 style={{ margin: 0, fontSize: "18px", fontWeight: 800, color: "#0f172a" }}>
-                Create New Issue
-              </h2>
+          <div style={{ width: "100%", maxWidth: "560px", background: "#ffffff", borderRadius: "12px", boxShadow: "0 20px 40px rgba(0,0,0,0.12)", overflow: "hidden" }}>
+            <div style={{ padding: "16px 20px", borderBottom: "1px solid #e5e7eb", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <h2 style={{ margin: 0, fontSize: "15px", fontWeight: 700, color: "#0f172a" }}>Create New Issue</h2>
               <button
                 onClick={() => setShowCreateModal(false)}
-                style={{
-                  border: "none",
-                  background: "#f1f5f9",
-                  borderRadius: "50%",
-                  width: "30px",
-                  height: "30px",
-                  cursor: "pointer",
-                }}
+                style={{ border: "none", background: "#f1f5f9", borderRadius: "6px", width: "28px", height: "28px", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}
               >
-                ✕
+                <X size={14} />
               </button>
             </div>
 
-            <div style={{ padding: "24px" }}>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
-                <div style={{ gridColumn: "1 / span 2" }}>
-                  <label style={{ display: "block", fontSize: "13px", fontWeight: 700, marginBottom: "6px" }}>Title *</label>
-                  <input
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                    placeholder="Issue summary..."
-                    style={{ width: "100%", padding: "10px", borderRadius: "8px", border: "1px solid #cbd5e1" }}
-                  />
-                </div>
-
-                <div style={{ gridColumn: "1 / span 2" }}>
-                  <label style={{ display: "block", fontSize: "13px", fontWeight: 700, marginBottom: "6px" }}>Description</label>
-                  <textarea
-                    rows={4}
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                    placeholder="Details..."
-                    style={{ width: "100%", padding: "10px", borderRadius: "8px", border: "1px solid #cbd5e1" }}
-                  />
-                </div>
-
-                <div>
-                  <label style={{ display: "block", fontSize: "13px", fontWeight: 700, marginBottom: "6px" }}>Priority</label>
-                  <select
-                    value={priority}
-                    onChange={(e) => setPriority(e.target.value)}
-                    style={{ width: "100%", padding: "10px", borderRadius: "8px", border: "1px solid #cbd5e1" }}
-                  >
-                    <option value="low">Low</option>
-                    <option value="medium">Medium</option>
-                    <option value="high">High</option>
-                    <option value="critical">Critical</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label style={{ display: "block", fontSize: "13px", fontWeight: 700, marginBottom: "6px" }}>Due Date</label>
-                  <input
-                    type="date"
-                    value={dueDate}
-                    onChange={(e) => setDueDate(e.target.value)}
-                    style={{ width: "100%", padding: "10px", borderRadius: "8px", border: "1px solid #cbd5e1" }}
-                  />
-                </div>
+            <div style={{ padding: "20px", display: "grid", gridTemplateColumns: "1fr 1fr", gap: "14px" }}>
+              <div style={{ gridColumn: "1 / span 2" }}>
+                <label style={ui.label}>Title *</label>
+                <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Issue summary..." style={{ ...ui.input, marginTop: "6px" }} />
+              </div>
+              <div style={{ gridColumn: "1 / span 2" }}>
+                <label style={ui.label}>Description</label>
+                <textarea rows={4} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Details..." style={{ ...ui.input, marginTop: "6px" }} />
+              </div>
+              <div>
+                <label style={ui.label}>Priority</label>
+                <select value={priority} onChange={(e) => setPriority(e.target.value)} style={{ ...ui.input, marginTop: "6px", cursor: "pointer" }}>
+                  <option value="low">Low</option>
+                  <option value="medium">Medium</option>
+                  <option value="high">High</option>
+                  <option value="critical">Critical</option>
+                </select>
+              </div>
+              <div>
+                <label style={ui.label}>Due Date</label>
+                <input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} style={{ ...ui.input, marginTop: "6px" }} />
               </div>
             </div>
 
-            <div style={{ padding: "16px 24px", borderTop: "1px solid #e2e8f0", display: "flex", justifyContent: "flex-end", gap: "10px", background: "#f8fafc" }}>
-              <button onClick={() => setShowCreateModal(false)} style={{ padding: "8px 16px", borderRadius: "6px", border: "1px solid #cbd5e1", background: "#fff", cursor: "pointer" }}>Cancel</button>
-              <button onClick={handleSaveCreateModal} style={{ padding: "8px 18px", borderRadius: "6px", border: "none", background: "#2563eb", color: "#fff", fontWeight: 700, cursor: "pointer" }}>Create Issue</button>
+            <div style={{ padding: "14px 20px", borderTop: "1px solid #e5e7eb", display: "flex", justifyContent: "flex-end", gap: "10px" }}>
+              <button onClick={() => setShowCreateModal(false)} style={ui.btnSecondary}>Cancel</button>
+              <button onClick={handleSaveCreateModal} style={ui.btnPrimary}>Create Issue</button>
             </div>
           </div>
         </div>

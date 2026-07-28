@@ -12,6 +12,7 @@
   "dependencies": {
     "@tabler/icons-react": "^3.45.0",
     "axios": "^1.18.1",
+    "lucide-react": "^1.27.0",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
     "react-router-dom": "^7.18.1"
