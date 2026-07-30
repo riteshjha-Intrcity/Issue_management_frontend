@@ -56,16 +56,17 @@ function DashboardLayout() {
   }
 
   const linkStyle = ({ isActive }) => ({
-    padding: "0.7rem 1.1rem",
+    padding: "0.8rem 1rem",
     textDecoration: "none",
-    color: "#fff",
-    background: isActive
-      ? "#2f7ddb"
-      : "transparent",
-    fontWeight: 500,
-    display: "block",
-    borderRadius: "4px",
-    transition: ".2s",
+    color: isActive ? "#eff6ff" : "rgba(255,255,255,0.82)",
+    background: isActive ? "rgba(255,255,255,0.18)" : "transparent",
+    fontWeight: 600,
+    display: "flex",
+    alignItems: "center",
+    gap: "0.6rem",
+    borderRadius: "12px",
+    transition: ".2s ease",
+    boxShadow: isActive ? "inset 0 0 0 1px rgba(255,255,255,0.2)" : "none",
   });
 
   return (
@@ -73,40 +74,40 @@ function DashboardLayout() {
       style={{
         display: "flex",
         minHeight: "100vh",
-        fontFamily:
-          "system-ui, sans-serif",
-        background: "#f0f2f5",
+        fontFamily: "Inter, system-ui, sans-serif",
+        background: "linear-gradient(135deg, #f5f8ff 0%, #eef4ff 100%)",
       }}
     >
       {/* Sidebar */}
 
       <aside
         style={{
-          width: 230,
-          background: "#1a56a3",
-          padding: "1.5rem .75rem",
+          width: 280,
+          background: "linear-gradient(160deg, #111827 0%, #1d4ed8 70%, #3b82f6 100%)",
+          padding: "1.4rem 1rem",
+          boxShadow: "16px 0 40px rgba(15, 23, 42, 0.15)",
         }}
       >
         <div
           style={{
             display: "flex",
             alignItems: "center",
-            gap: ".5rem",
+            gap: ".75rem",
             marginBottom: "2rem",
             padding: "0 .5rem",
           }}
         >
           <div
             style={{
-              width: 32,
-              height: 32,
-              background: "#fff",
-              borderRadius: 6,
+              width: 40,
+              height: 40,
+              background: "rgba(255,255,255,0.95)",
+              borderRadius: 14,
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
-              color: "#1a56a3",
-              fontWeight: 700,
+              color: "#1d4ed8",
+              fontWeight: 800,
             }}
           >
             IM
@@ -117,6 +118,7 @@ function DashboardLayout() {
               margin: 0,
               fontSize: "1.05rem",
               color: "#fff",
+              letterSpacing: "0.01em",
             }}
           >
             Issue Manager
@@ -127,7 +129,7 @@ function DashboardLayout() {
           style={{
             display: "flex",
             flexDirection: "column",
-            gap: ".2rem",
+            gap: ".35rem",
           }}
         >
           <NavLink
@@ -166,21 +168,21 @@ function DashboardLayout() {
 
         <header
           style={{
-            height: 60,
-            background: "#fff",
-            borderBottom:
-              "1px solid #e5e7eb",
+            height: 72,
+            background: "rgba(255,255,255,0.9)",
+            backdropFilter: "blur(16px)",
+            borderBottom: "1px solid rgba(148, 163, 184, 0.22)",
             display: "flex",
-            justifyContent:
-              "space-between",
+            justifyContent: "space-between",
             alignItems: "center",
             padding: "0 2rem",
+            boxShadow: "0 8px 25px rgba(15, 23, 42, 0.04)",
           }}
         >
           <span
             style={{
-              fontWeight: 600,
-              color: "#1a56a3",
+              fontWeight: 700,
+              color: "#1e3a8a",
               fontSize: 18,
             }}
           >
@@ -202,13 +204,13 @@ function DashboardLayout() {
               }
               style={{
                 border: "none",
-                background: "#2563eb",
+                background: "linear-gradient(135deg, #4f46e5 0%, #2563eb 100%)",
                 color: "#fff",
-                padding:
-                  "9px 16px",
-                borderRadius: 6,
+                padding: "9px 16px",
+                borderRadius: 999,
                 cursor: "pointer",
-                fontWeight: 600,
+                fontWeight: 700,
+                boxShadow: "0 10px 20px rgba(37, 99, 235, 0.2)",
               }}
             >
               + Create Issue
@@ -229,12 +231,10 @@ function DashboardLayout() {
                   )
                 }
                 style={{
-                  border:
-                    "1px solid #d1d5db",
+                  border: "1px solid rgba(148, 163, 184, 0.3)",
                   background: "#fff",
-                  padding:
-                    "9px 14px",
-                  borderRadius: 6,
+                  padding: "9px 14px",
+                  borderRadius: 999,
                   cursor: "pointer",
                   fontWeight: 600,
                   color: "#374151",

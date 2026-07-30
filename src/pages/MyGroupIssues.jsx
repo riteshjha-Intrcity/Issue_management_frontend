@@ -1,11 +1,13 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useAuth } from "../context/AuthContext";
 import { getIssues, getIssue, updateIssue } from "../services/issueService";
 import { getComments, createComment, updateComment, deleteComment } from "../services/commentService";
 import { getActivities } from "../services/activityService";
-import { getGroup } from "../services/groupService";
+import { getGroup, getGroups, getMembers } from "../services/groupService";
 import { getUsers } from "../services/userService";
 import { getAttachments, uploadAttachment, deleteAttachment } from "../services/attachmentService";
+import CreateGroupDialog from "../components/groups/CreateGroupDialog";
+import InsightChart from "../components/shared/InsightChart";
 import "../components/groups/myGroupIssues.css";
 
 // ============================================================
@@ -241,7 +243,7 @@ const PAGE_SIZE = 15;
    ISSUE LIST VIEW (full page)
 ============================================================ */
 
-function IssueListView({ groupId, onOpenTicket, userName, groupName }) {
+function IssueListView({ groupId, onOpenTicket, userName, groupName, onCreateGroup }) {
   const [issues, setIssues] = useState([]);
   const [total, setTotal] = useState(0);
   const [statusCounts, setStatusCounts] = useState({});
@@ -306,6 +308,30 @@ function IssueListView({ groupId, onOpenTicket, userName, groupName }) {
   const activeFilterCount = [statusFilter, priorityFilter].filter(Boolean).length;
   const allCount = Object.values(statusCounts).reduce((a, b) => a + b, 0);
 
+  const upcomingDeadlines = useMemo(() => {
+    return issues
+      .filter((issue) => issue.due_date && !["resolved", "closed"].includes(issue.status))
+      .sort((a, b) => new Date(a.due_date) - new Date(b.due_date))
+      .slice(0, 3);
+  }, [issues]);
+
+  const priorityWatch = useMemo(() => {
+    return issues.filter((issue) => ["critical", "high"].includes(issue.priority)).slice(0, 3);
+  }, [issues]);
+
+  const chartData = useMemo(() => {
+    const counts = { open: 0, in_progress: 0, resolved: 0, closed: 0 };
+    issues.forEach((issue) => {
+      counts[issue.status] = (counts[issue.status] || 0) + 1;
+    });
+    return [
+      { label: "Open", value: counts.open || 0, color: "#2563eb" },
+      { label: "In progress", value: counts.in_progress || 0, color: "#f59e0b" },
+      { label: "Resolved", value: counts.resolved || 0, color: "#16a34a" },
+      { label: "Closed", value: counts.closed || 0, color: "#64748b" },
+    ];
+  }, [issues]);
+
   function formatDate(iso) {
     if (!iso) return "";
     const d = new Date(iso);
@@ -334,6 +360,22 @@ function IssueListView({ groupId, onOpenTicket, userName, groupName }) {
           <h1>My Group Tickets</h1>
           <p>Tickets visible to everyone in this group.</p>
         </div>
+        <button
+          type="button"
+          className="toolbar-create-btn"
+          onClick={onCreateGroup}
+          style={{
+            padding: "10px 14px",
+            borderRadius: "10px",
+            border: "1px solid #dbeafe",
+            background: "#eff6ff",
+            color: "#1d4ed8",
+            fontWeight: 700,
+            cursor: "pointer",
+          }}
+        >
+          + Create Group
+        </button>
       </div>
 
       <div className="issues-stats">
@@ -354,6 +396,58 @@ function IssueListView({ groupId, onOpenTicket, userName, groupName }) {
             onClick={() => setStatusFilter(statusFilter === k ? "" : k)}
           />
         ))}
+      </div>
+
+      <div style={{ display: "grid", gap: "12px", margin: "16px 0" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "12px" }}>
+          <div style={{ background: "#ffffff", borderRadius: "14px", padding: "14px 16px", border: "1px solid #e5e7eb" }}>
+            <div style={{ fontSize: "12px", fontWeight: 700, color: "#4f46e5", textTransform: "uppercase", letterSpacing: "0.08em" }}>Open tickets</div>
+            <div style={{ fontSize: "22px", fontWeight: 800, color: "#0f172a", marginTop: "6px" }}>{statusCounts.open || 0}</div>
+          </div>
+          <div style={{ background: "#ffffff", borderRadius: "14px", padding: "14px 16px", border: "1px solid #e5e7eb" }}>
+            <div style={{ fontSize: "12px", fontWeight: 700, color: "#dc2626", textTransform: "uppercase", letterSpacing: "0.08em" }}>Priority watch</div>
+            <div style={{ fontSize: "22px", fontWeight: 800, color: "#0f172a", marginTop: "6px" }}>{priorityWatch.length}</div>
+          </div>
+          <div style={{ background: "#ffffff", borderRadius: "14px", padding: "14px 16px", border: "1px solid #e5e7eb" }}>
+            <div style={{ fontSize: "12px", fontWeight: 700, color: "#b45309", textTransform: "uppercase", letterSpacing: "0.08em" }}>Upcoming</div>
+            <div style={{ fontSize: "22px", fontWeight: 800, color: "#0f172a", marginTop: "6px" }}>{upcomingDeadlines.length}</div>
+          </div>
+        </div>
+
+        <div style={{ display: "grid", gridTemplateColumns: "1.15fr 0.85fr", gap: "12px" }}>
+          <div style={{ background: "#ffffff", borderRadius: "14px", padding: "14px 16px", border: "1px solid #e5e7eb" }}>
+            <div style={{ fontSize: "12px", fontWeight: 700, color: "#4f46e5", textTransform: "uppercase", letterSpacing: "0.08em" }}>Upcoming deadlines</div>
+            <div style={{ marginTop: "8px", display: "flex", flexDirection: "column", gap: "8px" }}>
+              {upcomingDeadlines.length === 0 ? (
+                <div style={{ fontSize: "13px", color: "#64748b" }}>No deadlines are approaching.</div>
+              ) : (
+                upcomingDeadlines.map((issue) => (
+                  <div key={issue.id} style={{ padding: "8px 10px", borderRadius: "10px", background: "#f8fbff" }}>
+                    <div style={{ fontSize: "13px", fontWeight: 700, color: "#0f172a" }}>{issue.title}</div>
+                    <div style={{ fontSize: "12px", color: "#64748b", marginTop: "2px" }}>{formatDate(issue.due_date)}</div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+          <div style={{ background: "#ffffff", borderRadius: "14px", padding: "14px 16px", border: "1px solid #e5e7eb" }}>
+            <div style={{ fontSize: "12px", fontWeight: 700, color: "#0f766e", textTransform: "uppercase", letterSpacing: "0.08em" }}>Priority watch</div>
+            <div style={{ marginTop: "8px", display: "flex", flexDirection: "column", gap: "8px" }}>
+              {priorityWatch.length === 0 ? (
+                <div style={{ fontSize: "13px", color: "#64748b" }}>No critical or high urgency issues right now.</div>
+              ) : (
+                priorityWatch.map((issue) => (
+                  <div key={issue.id} style={{ padding: "8px 10px", borderRadius: "10px", background: "#fef2f2" }}>
+                    <div style={{ fontSize: "13px", fontWeight: 700, color: "#0f172a" }}>{issue.title}</div>
+                    <div style={{ fontSize: "12px", color: "#64748b", marginTop: "2px" }}>{PRIORITY_META[issue.priority]?.label || issue.priority}</div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+
+        <InsightChart title="Status mix" data={chartData} />
       </div>
 
       <div className="issues-toolbar">
@@ -1372,13 +1466,16 @@ function IssueDetailView({ issueId, user, users, onBack, userName, groupName }) 
 
 function MyGroupIssues() {
   const { user } = useAuth();
-  const groupId = user?.group_id;
 
   const [view, setView] = useState("list");
   const [selectedIssueId, setSelectedIssueId] = useState(null);
   const [usersById, setUsersById] = useState({});
   const [usersList, setUsersList] = useState([]);
   const [groupName, setGroupName] = useState(null);
+  const [showCreateGroup, setShowCreateGroup] = useState(false);
+  const [availableGroups, setAvailableGroups] = useState([]);
+  const [selectedGroupId, setSelectedGroupId] = useState(user?.group_id || null);
+  const [membershipLoading, setMembershipLoading] = useState(true);
 
   useEffect(() => {
     let cancelled = false;
@@ -1402,19 +1499,74 @@ function MyGroupIssues() {
   }, []);
 
   useEffect(() => {
-    if (!groupId) return;
+    if (!user?.id) {
+      setAvailableGroups([]);
+      setSelectedGroupId(null);
+      setMembershipLoading(false);
+      return;
+    }
+
     let cancelled = false;
-    getGroup(groupId)
+    setMembershipLoading(true);
+
+    getGroups()
+      .then(async (res) => {
+        const allGroups = Array.isArray(res.data) ? res.data : res.data?.items || [];
+        const memberGroups = [];
+
+        for (const group of allGroups) {
+          try {
+            const membersRes = await getMembers(group.id);
+            const members = membersRes.data || [];
+            const isMember = members.some((member) => String(member.user_id) === String(user.id));
+            if (isMember) {
+              memberGroups.push({ ...group, memberCount: members.length });
+            }
+          } catch {
+            // non-fatal
+          }
+        }
+
+        if (!cancelled) {
+          setAvailableGroups(memberGroups);
+          setSelectedGroupId((prev) => {
+            if (prev && memberGroups.some((group) => String(group.id) === String(prev))) {
+              return prev;
+            }
+            return memberGroups.find((group) => String(group.id) === String(user?.group_id))?.id || memberGroups[0]?.id || null;
+          });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setAvailableGroups([]);
+      })
+      .finally(() => {
+        if (!cancelled) setMembershipLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id, user?.group_id]);
+
+  useEffect(() => {
+    if (!selectedGroupId) {
+      setGroupName(null);
+      return;
+    }
+
+    let cancelled = false;
+    getGroup(selectedGroupId)
       .then((res) => {
         if (!cancelled) setGroupName(res.data?.name || null);
       })
       .catch(() => {
-        // non-fatal
+        if (!cancelled) setGroupName(null);
       });
     return () => {
       cancelled = true;
     };
-  }, [groupId]);
+  }, [selectedGroupId]);
 
   function userName(id) {
     if (id == null) return "Unassigned";
@@ -1424,6 +1576,30 @@ function MyGroupIssues() {
 
   return (
     <div className="my-group-issues-root">
+      <div style={{ marginBottom: "12px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
+        <div>
+          <div style={{ fontSize: "12px", fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: "0.08em" }}>Current workspace</div>
+          <div style={{ fontSize: "16px", fontWeight: 700, color: "#0f172a" }}>{groupName || "Choose a group"}</div>
+        </div>
+        {membershipLoading ? (
+          <span style={{ fontSize: "13px", color: "#64748b" }}>Loading your groups…</span>
+        ) : availableGroups.length > 1 ? (
+          <select
+            value={selectedGroupId || ""}
+            onChange={(e) => setSelectedGroupId(e.target.value || null)}
+            style={{ padding: "8px 10px", borderRadius: "8px", border: "1px solid #d1d5db", minWidth: "220px", fontSize: "13px" }}
+          >
+            {availableGroups.map((group) => (
+              <option key={group.id} value={group.id}>{group.name}</option>
+            ))}
+          </select>
+        ) : availableGroups.length === 1 ? (
+          <span style={{ fontSize: "13px", color: "#64748b" }}>{availableGroups[0].name}</span>
+        ) : (
+          <span style={{ fontSize: "13px", color: "#64748b" }}>Create a group to see it here</span>
+        )}
+      </div>
+
       {view === "detail" && selectedIssueId != null ? (
         <IssueDetailView
           issueId={selectedIssueId}
@@ -1435,15 +1611,27 @@ function MyGroupIssues() {
         />
       ) : (
         <IssueListView
-          groupId={groupId}
+          groupId={selectedGroupId}
           userName={userName}
           groupName={groupName}
           onOpenTicket={(id) => {
             setSelectedIssueId(id);
             setView("detail");
           }}
+          onCreateGroup={() => setShowCreateGroup(true)}
         />
       )}
+
+      <CreateGroupDialog
+        open={showCreateGroup}
+        onClose={() => setShowCreateGroup(false)}
+        onSuccess={(createdGroup) => {
+          setShowCreateGroup(false);
+          if (createdGroup?.id) {
+            setSelectedGroupId(createdGroup.id);
+          }
+        }}
+      />
     </div>
   );
 }

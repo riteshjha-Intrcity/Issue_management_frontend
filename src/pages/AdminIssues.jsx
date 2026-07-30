@@ -4,6 +4,8 @@ import { getGroups } from "../services/groupService";
 import { getUsers } from "../services/userService";
 import { useNavigate } from "react-router-dom";
 import "../components/admin/adminIssues.css";
+import StatusDonutChart from "../components/admin/StatusDonutChart";
+import InsightChart from "../components/shared/InsightChart";
 
 // ============================================================
 // Metadata
@@ -41,24 +43,6 @@ function formatDate(iso) {
   return Number.isNaN(d.getTime())
     ? ""
     : d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
-}
-
-function timeAgo(iso) {
-  if (!iso) return "—";
-  const then = new Date(iso).getTime();
-  if (Number.isNaN(then)) return "—";
-  const diffMs = Date.now() - then;
-  const mins = Math.floor(diffMs / 60000);
-  if (mins < 1) return "just now";
-  if (mins < 60) return `${mins}m ago`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  const days = Math.floor(hrs / 24);
-  if (days < 30) return `${days}d ago`;
-  const months = Math.floor(days / 30);
-  if (months < 12) return `${months}mo ago`;
-  const years = Math.floor(months / 12);
-  return `${years}y ago`;
 }
 
 // ============================================================
@@ -137,15 +121,6 @@ function Spinner() {
   return <span className="loading-spinner" />;
 }
 
-function InlineStatus({ text }) {
-  return (
-    <div className="inline-loading">
-      <Spinner />
-      <span>{text}</span>
-    </div>
-  );
-}
-
 function StatCard({ label, value, color, active, onClick }) {
   return (
     <button
@@ -205,46 +180,70 @@ function GroupsListView({ onSelectGroup, onSelectIndividual, onSelectAllIssues, 
     <div className="groups-view">
       <div className="issues-page-header">
         <div>
-          <div className="issues-breadcrumb">
-            <span>Dashboard</span>
-            <span className="breadcrumb-sep">/</span>
-            <span className="breadcrumb-current">Admin Dashboard</span>
-          </div>
-          <h1>System Overview</h1>
-          <p>Manage all issues across groups and individuals.</p>
+          <h1>Admin Issues</h1>
+          <p>View issues assigned to groups and individual team members.</p>
         </div>
       </div>
 
-      {/* System-wide Summary Stats */}
-      <div className="system-summary">
-        <div className="summary-card">
-          <div className="summary-stat">
-            <span className="summary-label">Total Issues</span>
-            <span className="summary-value">{systemStats.total || 0}</span>
+      <div className="admin-hero">
+        <div className="admin-hero-card primary">
+          <span className="hero-badge">Admin command center</span>
+          <h2>Monitor delivery health with a sharper, more executive view.</h2>
+          <p>Spot risks, highlight urgency, and keep every team aligned from one premium workspace.</p>
+          <div className="hero-pills">
+            <span className="hero-pill">Live issue health</span>
+            <span className="hero-pill">Critical queue</span>
+            <span className="hero-pill">Cross-team visibility</span>
           </div>
         </div>
-        <div className="summary-card">
-          <div className="summary-stat">
-            <span className="summary-label">Critical</span>
-            <span className="summary-value" style={{ color: "#c0392b" }}>{systemStats.critical || 0}</span>
+
+        <div className="admin-hero-card secondary">
+          <div className="hero-mini-grid">
+            <div className="hero-mini-tile">
+              <span className="hero-mini-label">Critical</span>
+              <strong>{systemStats.critical || 0}</strong>
+            </div>
+            <div className="hero-mini-tile">
+              <span className="hero-mini-label">Open</span>
+              <strong>{systemStats.open || 0}</strong>
+            </div>
+            <div className="hero-mini-tile">
+              <span className="hero-mini-label">Resolved</span>
+              <strong>{systemStats.resolved || 0}</strong>
+            </div>
+            <div className="hero-mini-tile">
+              <span className="hero-mini-label">Teams</span>
+              <strong>{Object.keys(groupStats).length}</strong>
+            </div>
           </div>
         </div>
-        <div className="summary-card">
-          <div className="summary-stat">
-            <span className="summary-label">Open</span>
-            <span className="summary-value" style={{ color: "#2f8a4e" }}>{systemStats.open || 0}</span>
+      </div>
+
+      <div className="overview-panel">
+        <StatusDonutChart
+          segments={[
+            { label: "Open", value: systemStats.open || 0, color: "#1f6fd6" },
+            { label: "In Progress", value: systemStats.in_progress || 0, color: "#b7791f" },
+            { label: "Resolved", value: systemStats.resolved || 0, color: "#2f7ddb" },
+            { label: "Closed", value: systemStats.closed || 0, color: "#6b7280" },
+          ]}
+        />
+        <div className="overview-kpis">
+          <div className="kpi-tile">
+            <span className="kpi-value">{systemStats.total || 0}</span>
+            <span className="kpi-label">Total issues</span>
           </div>
-        </div>
-        <div className="summary-card">
-          <div className="summary-stat">
-            <span className="summary-label">In Progress</span>
-            <span className="summary-value" style={{ color: "#b7791f" }}>{systemStats.in_progress || 0}</span>
+          <div className="kpi-tile kpi-critical">
+            <span className="kpi-value">{systemStats.critical || 0}</span>
+            <span className="kpi-label">Critical</span>
           </div>
-        </div>
-        <div className="summary-card">
-          <div className="summary-stat">
-            <span className="summary-label">Groups</span>
-            <span className="summary-value" style={{ color: "#1f6fd6" }}>{groups.length}</span>
+          <div className="kpi-tile">
+            <span className="kpi-value">{systemStats.individual || 0}</span>
+            <span className="kpi-label">Individual</span>
+          </div>
+          <div className="kpi-tile">
+            <span className="kpi-value">{Object.keys(groupStats).length}</span>
+            <span className="kpi-label">Groups</span>
           </div>
         </div>
       </div>
@@ -254,9 +253,29 @@ function GroupsListView({ onSelectGroup, onSelectIndividual, onSelectAllIssues, 
         <input
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
-          placeholder="Search groups..."
+          placeholder="Search groups name..."
           className="group-search-input"
         />
+      </div>
+
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", margin: "16px 0" }}>
+        <InsightChart
+          title="Delivery health"
+          data={[
+            { label: "Open", value: systemStats.open || 0, color: "#2563eb" },
+            { label: "In progress", value: systemStats.in_progress || 0, color: "#f59e0b" },
+            { label: "Resolved", value: systemStats.resolved || 0, color: "#16a34a" },
+            { label: "Closed", value: systemStats.closed || 0, color: "#64748b" },
+          ]}
+        />
+        <div style={{ background: "#ffffff", borderRadius: "14px", padding: "14px 16px", border: "1px solid #e5e7eb" }}>
+          <div style={{ fontSize: "12px", fontWeight: 700, color: "#0f766e", textTransform: "uppercase", letterSpacing: "0.08em" }}>Executive summary</div>
+          <div style={{ marginTop: "8px", display: "flex", flexDirection: "column", gap: "8px" }}>
+            <div style={{ padding: "8px 10px", borderRadius: "10px", background: "#f8fafc" }}>Teams under pressure: {Object.keys(groupStats).length}</div>
+            <div style={{ padding: "8px 10px", borderRadius: "10px", background: "#f8fafc" }}>Critical issues needing attention: {systemStats.critical || 0}</div>
+            <div style={{ padding: "8px 10px", borderRadius: "10px", background: "#f8fafc" }}>Ungrouped tickets: {systemStats.individual || 0}</div>
+          </div>
+        </div>
       </div>
 
       {loading && (
@@ -268,70 +287,48 @@ function GroupsListView({ onSelectGroup, onSelectIndividual, onSelectAllIssues, 
 
       {!loading && (
         <div className="groups-grid">
-          {/* View All Issues Card */}
+          {/* View All Issues Card — now a pure nav entry; numbers live in the overview panel above */}
           <div
-            className="group-card special-card all-issues"
+            className="group-card special-card all-issues quick-view-card"
             onClick={onSelectAllIssues}
             title="View all issues across the system"
           >
             <div className="group-header">
               <div>
                 <h3>All Issues</h3>
-                <p className="group-id">System-wide view</p>
+                <p className="group-id">System-wide view across every team and assignment</p>
               </div>
               <div className="card-icon">
                 <IconGlobe />
               </div>
             </div>
-            <div className="group-stats">
-              <div className="group-stat-item">
-                <span className="stat-label">Total</span>
-                <span className="stat-value">{systemStats.total || 0}</span>
-              </div>
-              <div className="group-stat-item">
-                <span className="stat-label">Critical</span>
-                <span className="stat-value">{systemStats.critical || 0}</span>
-              </div>
-            </div>
+            <div className="group-card-hint">Best for broad oversight and executive review</div>
             <div className="group-footer">
               <span className="view-issues-link">
-                View All <IconArrowRight />
+                Open system-wide view <IconArrowRight />
               </span>
             </div>
           </div>
 
           {/* Individual Issues Card */}
           <div
-            className="group-card special-card individual"
+            className="group-card special-card individual quick-view-card"
             onClick={onSelectIndividual}
             title="View issues assigned to individuals without a group"
           >
             <div className="group-header">
               <div>
                 <h3>Individual Issues</h3>
-                <p className="group-id">Personal assignments</p>
+                <p className="group-id">Tickets not attached to a group, handled individually</p>
               </div>
               <div className="card-icon">
                 <IconUsers />
               </div>
             </div>
-            <div className="group-stats">
-              <div className="group-stat-item">
-                <span className="stat-label">Assigned</span>
-                <span className="stat-value">{systemStats.individual || 0}</span>
-              </div>
-              {systemStats.individualCritical > 0 && (
-                <div className="group-stat-item">
-                  <span className="stat-label" style={{ color: "#c0392b" }}>
-                    Critical
-                  </span>
-                  <span className="stat-value">{systemStats.individualCritical || 0}</span>
-                </div>
-              )}
-            </div>
+            <div className="group-card-hint">Best for personal ownership and ungrouped work</div>
             <div className="group-footer">
               <span className="view-issues-link">
-                View Issues <IconArrowRight />
+                Open individual view <IconArrowRight />
               </span>
             </div>
           </div>
@@ -339,69 +336,97 @@ function GroupsListView({ onSelectGroup, onSelectIndividual, onSelectAllIssues, 
           {/* Group Cards */}
           {filteredGroups.length > 0 ? (
             filteredGroups.map((group) => {
-              const health = getGroupHealth(group.id);
               const stats = groupStats[group.id] || {};
               const totalIssues = Object.values(stats).reduce((a, b) => a + b, 0);
 
               return (
-                <div
-                  key={group.id}
-                  className={`group-card health-${health}`}
-                  onClick={() => onSelectGroup(group.id, group.name)}
-                >
-                  <div className="group-header">
-                    <div>
-                      <h3>{group.name}</h3>
-                      <p className="group-id">ID: {group.id}</p>
-                    </div>
-                    <div className={`health-indicator health-${health}`} title={`Status: ${health}`} />
-                  </div>
+  <div
+    key={group.id}
+    className="group-card modern-card"
+    onClick={() => onSelectGroup(group.id, group.name)}
+  >
+    <div className="modern-card-header">
+      <div>
+        <div className="t-caption">
+          TEAM
+        </div>
 
-                  <div className="group-stats">
-                    <div className="group-stat-item">
-                      <span className="stat-label">Total Issues</span>
-                      <span className="stat-value">{totalIssues}</span>
-                    </div>
-                    {stats.open > 0 && (
-                      <div className="group-stat-item">
-                        <span className="stat-label" style={{ color: "#2f8a4e" }}>
-                          Open
-                        </span>
-                        <span className="stat-value">{stats.open}</span>
-                      </div>
-                    )}
-                    {stats.in_progress > 0 && (
-                      <div className="group-stat-item">
-                        <span className="stat-label" style={{ color: "#b7791f" }}>
-                          In Progress
-                        </span>
-                        <span className="stat-value">{stats.in_progress}</span>
-                      </div>
-                    )}
-                    {stats.critical > 0 && (
-                      <div className="group-stat-item">
-                        <span className="stat-label" style={{ color: "#c0392b" }}>
-                          Critical
-                        </span>
-                        <span className="stat-value">{stats.critical}</span>
-                      </div>
-                    )}
-                  </div>
+        <h3 className="t-display-sm">
+          {group.name}
+        </h3>
+      </div>
 
-                  <div className="group-footer">
-                    <span className="view-issues-link">
-                      View Issues <IconArrowRight />
-                    </span>
-                  </div>
-                </div>
-              );
+      <span className="ds-id">
+        #{group.id}
+      </span>
+    </div>
+
+    <div
+      style={{
+        display: "flex",
+        justifyContent: "space-between",
+        marginTop: "24px",
+      }}
+    >
+      <div className="ds-metric">
+        <span className="ds-metric-num">
+          {totalIssues}
+        </span>
+        <span className="ds-metric-lbl">
+          ACTIVE ISSUES
+        </span>
+      </div>
+    </div>
+
+    <div
+      style={{
+        display: "flex",
+        gap: "8px",
+        flexWrap: "wrap",
+        marginTop: "20px",
+      }}
+    >
+      <span className="ds-badge ds-badge-open">
+        <span className="ds-dot"></span>
+        {stats.open || 0} Open
+      </span>
+
+      <span className="ds-badge ds-badge-progress">
+        <span className="ds-dot"></span>
+        {stats.in_progress || 0} Progress
+      </span>
+
+      <span className="ds-pri-badge ds-pri-critical">
+        <span className="ds-bars">
+          <span className="on"></span>
+          <span className="on"></span>
+          <span className="on"></span>
+          <span className="on"></span>
+        </span>
+        {stats.critical || 0} Critical
+      </span>
+    </div>
+
+    <div
+      style={{
+        marginTop: "24px",
+        paddingTop: "16px",
+        borderTop: "1px solid #edf0f4",
+      }}
+    >
+      <button className="ds-btn ds-btn-secondary">
+        View Issues →
+      </button>
+    </div>
+  </div>
+);
             })
           ) : (
             !loading && searchTerm && (
               <div className="empty-state" style={{ gridColumn: "1 / -1" }}>
                 <IconClipboard className="empty-icon" />
-                <h3>No groups found</h3>
-                <p>Try adjusting your search.</p>
+                <h3>No matching groups found</h3>
+                <p>Try searching with a different name.</p>
               </div>
             )
           )}
@@ -480,7 +505,7 @@ function IssuesListView({ groupId, groupName, onBack, onSelectIssue, filterGroup
       }
 
       const res = await getIssues(params);
-      
+
       // If filtering for individual issues, manually filter to only those without group_id
       if (filterGroupId === "individual") {
         const filteredItems = res.data.items.filter(item => !item.group_id);
@@ -503,7 +528,7 @@ function IssuesListView({ groupId, groupName, onBack, onSelectIssue, filterGroup
         page: 1,
         size: 1000,
       };
-      
+
       // Handle different filter types
       if (filterGroupId === "individual") {
         // Only issues WITHOUT a group
@@ -517,12 +542,12 @@ function IssuesListView({ groupId, groupName, onBack, onSelectIssue, filterGroup
 
       const res = await getIssues(params);
       let items = res.data.items || [];
-      
+
       // If filtering for individual issues, manually filter to only those without group_id
       if (filterGroupId === "individual") {
         items = items.filter(item => !item.group_id);
       }
-      
+
       const counts = {};
       items.forEach((i) => {
         counts[i.status] = (counts[i.status] || 0) + 1;
@@ -561,21 +586,47 @@ function IssuesListView({ groupId, groupName, onBack, onSelectIssue, filterGroup
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const activeFilterCount = [statusFilter, priorityFilter].filter(Boolean).length;
   const allCount = Object.values(statusCounts).reduce((a, b) => a + b, 0);
+  const scopeLabel =
+    filterGroupId === "all"
+      ? "System-wide"
+      : filterGroupId === "individual"
+      ? "Individual-only"
+      : "Scoped";
+  const searchPlaceholder = filterGroupId === "individual" ? "Search ungrouped issues..." : "Search by title...";
+  const scopeDescription =
+    filterGroupId === "all"
+      ? "This view surfaces every issue across teams and individual assignments."
+      : filterGroupId === "individual"
+      ? "This view isolates issues that are not attached to any group."
+      : "Review this scope with urgency, priority, and context at a glance.";
 
   return (
     <div className="issues-page">
       <div className="issues-page-header">
         <div>
           <button className="back-link" onClick={onBack}>
-            <IconArrowLeft /> Back to Dashboard
+            <IconArrowLeft /> Back to Admin Issues
           </button>
           <div className="issues-breadcrumb">
-            <span>Dashboard</span>
+            <span>Admin Issues</span>
             <span className="breadcrumb-sep">/</span>
             <span className="breadcrumb-current">{groupName}</span>
           </div>
           <h1>{groupName}</h1>
-          <p>View and manage all issues in this scope.</p>
+          <p>View and manage issues in this scope with clearer ownership context.</p>
+        </div>
+      </div>
+
+      <div className="scope-banner">
+        <span className="scope-banner-pill">{scopeLabel}</span>
+        <span>{scopeDescription}</span>
+      </div>
+
+      <div className="issues-hero-strip">
+        <div className="issues-hero-chip">{scopeLabel} view</div>
+        <div>
+          <strong>{groupName}</strong>
+          <div>{scopeDescription}</div>
         </div>
       </div>
 
@@ -605,7 +656,7 @@ function IssuesListView({ groupId, groupName, onBack, onSelectIssue, filterGroup
           <input
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search by title..."
+            placeholder={searchPlaceholder}
           />
         </div>
 
@@ -694,9 +745,8 @@ function IssuesListView({ groupId, groupName, onBack, onSelectIssue, filterGroup
 
                 return (
                   <tr key={issue.id} onClick={() => {
-    console.log(issue.id);
-    onSelectIssue(issue.id);
-}} className="issue-row">
+                    onSelectIssue(issue.id);
+                  }} className="issue-row">
                     <td>
                       <span className="issue-id">#{issue.id}</span>
                     </td>
@@ -800,6 +850,8 @@ function AdminIssues() {
         let sysCritical = 0;
         let sysOpen = 0;
         let sysInProgress = 0;
+        let sysResolved = 0;
+        let sysClosed = 0;
         let individualCount = 0;
         let individualCritical = 0;
 
@@ -818,6 +870,8 @@ function AdminIssues() {
           if (issue.priority === "critical") sysCritical += 1;
           if (issue.status === "open" || issue.status === "reopened") sysOpen += 1;
           if (issue.status === "in_progress") sysInProgress += 1;
+          if (issue.status === "resolved") sysResolved += 1;
+          if (issue.status === "closed") sysClosed += 1;
 
           // Count group issues
           if (issue.group_id && stats[issue.group_id]) {
@@ -845,6 +899,8 @@ function AdminIssues() {
           critical: sysCritical,
           open: sysOpen,
           in_progress: sysInProgress,
+          resolved: sysResolved,
+          closed: sysClosed,
           individual: individualCount,
           individualCritical: individualCritical,
         });

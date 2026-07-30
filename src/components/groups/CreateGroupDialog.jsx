@@ -1,5 +1,6 @@
-import { useState } from "react";
-import { createGroup } from "../../services/groupService";
+import { useEffect, useState } from "react";
+import { addMember, createGroup } from "../../services/groupService";
+import { getUsers } from "../../services/userService";
 import { useAuth } from "../../context/AuthContext";
 
 function CreateGroupDialog({
@@ -10,16 +11,62 @@ function CreateGroupDialog({
   const { user } = useAuth();
 
   const [name, setName] = useState("");
-  const [description, setDescription] =
-    useState("");
+  const [description, setDescription] = useState("");
+  const [memberIds, setMemberIds] = useState([]);
+  const [users, setUsers] = useState([]);
+  const [loadingUsers, setLoadingUsers] = useState(false);
+  const [searchText, setSearchText] = useState("");
 
-  const [loading, setLoading] =
-    useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
-  const [error, setError] =
-    useState("");
+  useEffect(() => {
+    if (!open) return;
+
+    let cancelled = false;
+    setLoadingUsers(true);
+
+    getUsers()
+      .then((res) => {
+        if (!cancelled) {
+          const list = res.data || [];
+          setUsers(list);
+          if (user?.id && memberIds.length === 0) {
+            setMemberIds([user.id]);
+          }
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setUsers([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingUsers(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [open, user?.id]);
+
+  useEffect(() => {
+    if (!open) return;
+    if (user?.id && memberIds.length === 0) {
+      setMemberIds([user.id]);
+    }
+  }, [open, user?.id, memberIds.length]);
 
   if (!open) return null;
+
+  const filteredUsers = (users || []).filter((member) => {
+    const label = `${member.name || ""} ${member.full_name || ""} ${member.username || ""}`.toLowerCase();
+    return label.includes(searchText.toLowerCase());
+  });
+
+  const selectedCount = memberIds.filter(Boolean).length;
+
+  function toggleMember(userId) {
+    setMemberIds((prev) => (prev.includes(userId) ? prev.filter((id) => id !== userId) : [...prev, userId]));
+  }
 
   async function handleCreate() {
     if (!name.trim()) {
@@ -36,16 +83,31 @@ function CreateGroupDialog({
       setLoading(true);
       setError("");
 
-      await createGroup({
+      const createdGroup = await createGroup({
         name: name.trim(),
         description: description.trim(),
         created_by: user.id,
       });
 
+      const groupId = createdGroup?.data?.id || createdGroup?.data?.group?.id || null;
+      const selectedMembers = Array.from(new Set([...(user?.id ? [user.id] : []), ...memberIds]));
+
+      if (groupId) {
+        for (const memberId of selectedMembers) {
+          if (Number(memberId) === Number(user.id)) continue;
+          try {
+            await addMember(groupId, memberId);
+          } catch (memberErr) {
+            console.warn("Failed to add member to group:", memberErr);
+          }
+        }
+      }
+
       setName("");
       setDescription("");
+      setMemberIds(user?.id ? [user.id] : []);
 
-      onSuccess?.();
+      onSuccess?.(createdGroup?.data || { id: groupId });
       onClose();
     } catch (err) {
       console.error(err);
@@ -177,6 +239,85 @@ function CreateGroupDialog({
                 resize: "vertical",
               }}
             />
+          </div>
+
+          <div>
+            <label
+              style={{
+                display: "block",
+                marginBottom: 8,
+                fontWeight: 600,
+              }}
+            >
+              Select members
+            </label>
+            <div
+              style={{
+                border: "1px solid #e5e7eb",
+                borderRadius: 10,
+                padding: 10,
+                display: "flex",
+                flexDirection: "column",
+                gap: 8,
+                background: "#f8fafc",
+              }}
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                <input
+                  value={searchText}
+                  onChange={(e) => setSearchText(e.target.value)}
+                  placeholder="Search by name..."
+                  style={{
+                    flex: 1,
+                    padding: "8px 10px",
+                    border: "1px solid #d1d5db",
+                    borderRadius: 6,
+                    fontSize: 13,
+                  }}
+                />
+                <span style={{ fontSize: 12, color: "#475569", background: "#e2e8f0", borderRadius: 999, padding: "4px 8px", fontWeight: 600 }}>
+                  {selectedCount} selected
+                </span>
+              </div>
+
+              <div style={{ maxHeight: 220, overflowY: "auto", display: "flex", flexDirection: "column", gap: 6 }}>
+                {loadingUsers ? (
+                  <div style={{ fontSize: 13, color: "#64748b" }}>Loading members...</div>
+                ) : filteredUsers.length === 0 ? (
+                  <div style={{ fontSize: 13, color: "#64748b" }}>No matching people found.</div>
+                ) : (
+                  filteredUsers.map((member) => {
+                    const memberId = Number(member.id);
+                    const checked = memberIds.includes(memberId);
+                    const label = member.name || member.full_name || member.username || `User #${memberId}`;
+                    return (
+                      <label
+                        key={memberId}
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: 8,
+                          fontSize: 14,
+                          color: "#111827",
+                          cursor: "pointer",
+                          padding: "8px 10px",
+                          borderRadius: 8,
+                          background: checked ? "#dbeafe" : "#fff",
+                          border: checked ? "1px solid #93c5fd" : "1px solid #e2e8f0",
+                        }}
+                      >
+                        <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                          <input type="checkbox" checked={checked} onChange={() => toggleMember(memberId)} />
+                          <span>{label}</span>
+                        </span>
+                        {checked && <span style={{ fontSize: 11, color: "#1d4ed8", fontWeight: 700 }}>Added</span>}
+                      </label>
+                    );
+                  })
+                )}
+              </div>
+            </div>
           </div>
         </div>
 

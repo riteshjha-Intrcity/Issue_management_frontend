@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, useCallback } from "react";
-import { Search, Plus, X, ChevronDown, Trash2 } from "lucide-react";
+import { Search, Plus, X, ChevronDown, Trash2, MoreVertical, Calendar } from "lucide-react";
 import {
   getIssues,
   createIssue,
@@ -7,6 +7,9 @@ import {
   deleteIssue,
 } from "../services/issueService";
 import { useAuth } from "../context/AuthContext";
+import CreateIssuePage from "../components/issue-detail/CreateIssuePage";
+import { uploadAttachment } from "../services/attachmentService";
+import InsightChart from "../components/shared/InsightChart";
 
 const MOCK_INITIAL_ISSUES = [
   {
@@ -20,6 +23,7 @@ const MOCK_INITIAL_ISSUES = [
     group_id: 1,
     estimated_hours: 16,
     due_date: "2026-07-28T00:00:00.000Z",
+    created_at: "2026-07-27T10:00:00.000Z",
   },
   {
     id: 102,
@@ -32,6 +36,7 @@ const MOCK_INITIAL_ISSUES = [
     group_id: 2,
     estimated_hours: 8,
     due_date: "2026-07-24T00:00:00.000Z",
+    created_at: "2026-07-26T09:00:00.000Z",
   },
   {
     id: 103,
@@ -44,6 +49,7 @@ const MOCK_INITIAL_ISSUES = [
     group_id: 1,
     estimated_hours: 4,
     due_date: "2026-08-05T00:00:00.000Z",
+    created_at: "2026-07-25T14:00:00.000Z",
   },
   {
     id: 104,
@@ -56,6 +62,7 @@ const MOCK_INITIAL_ISSUES = [
     group_id: 3,
     estimated_hours: 2,
     due_date: "2026-07-20T00:00:00.000Z",
+    created_at: "2026-07-20T08:00:00.000Z",
   },
 ];
 
@@ -64,6 +71,12 @@ const USER_DIRECTORY = {
   2: { name: "Alex Rivera", bg: "#0f766e" },
   3: { name: "Sarah Chen", bg: "#6d28d9" },
   4: { name: "David Miller", bg: "#b45309" },
+};
+
+const GROUP_DIRECTORY = {
+  1: { name: "Engineering", color: "#2563eb" },
+  2: { name: "Platform", color: "#7c3aed" },
+  3: { name: "Operations", color: "#0f766e" },
 };
 
 const STATUS_CONFIG = {
@@ -75,10 +88,10 @@ const STATUS_CONFIG = {
 };
 
 const PRIORITY_CONFIG = {
-  critical: { label: "Critical", color: "#b91c1c" },
-  high: { label: "High", color: "#c2410c" },
-  medium: { label: "Medium", color: "#a16207" },
-  low: { label: "Low", color: "#15803d" },
+  critical: { label: "Critical", color: "#b91c1c", accent: "#ef4444" },
+  high: { label: "High", color: "#c2410c", accent: "#ef4444" },
+  medium: { label: "Medium", color: "#a16207", accent: "#f59e0b" },
+  low: { label: "Low", color: "#15803d", accent: "#22c55e" },
 };
 
 const TABS = [
@@ -88,9 +101,10 @@ const TABS = [
 
 const ui = {
   card: {
-    background: "#ffffff",
-    borderRadius: "10px",
-    border: "1px solid #e5e7eb",
+    background: "rgba(255,255,255,0.95)",
+    borderRadius: "18px",
+    border: "1px solid rgba(148, 163, 184, 0.18)",
+    boxShadow: "0 18px 45px rgba(15, 23, 42, 0.08)",
   },
   label: {
     fontSize: "11px",
@@ -110,22 +124,23 @@ const ui = {
     color: "#0f172a",
   },
   btnPrimary: {
-    background: "#111827",
+    background: "linear-gradient(135deg, #4f46e5 0%, #2563eb 100%)",
     color: "#ffffff",
     border: "none",
-    padding: "8px 14px",
-    borderRadius: "6px",
+    padding: "9px 15px",
+    borderRadius: "999px",
     fontSize: "13px",
-    fontWeight: 600,
+    fontWeight: 700,
     cursor: "pointer",
     display: "inline-flex",
     alignItems: "center",
     gap: "6px",
+    boxShadow: "0 10px 20px rgba(37, 99, 235, 0.2)",
   },
   btnSecondary: {
     padding: "8px 14px",
-    borderRadius: "6px",
-    border: "1px solid #d1d5db",
+    borderRadius: "999px",
+    border: "1px solid rgba(148, 163, 184, 0.25)",
     background: "#ffffff",
     color: "#374151",
     fontWeight: 600,
@@ -157,15 +172,35 @@ function getDueDateInfo(dueDateStr) {
   const diffDays = Math.ceil((targetDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
 
   if (diffDays < 0) {
-    return { label: `Overdue ${Math.abs(diffDays)}d`, color: "#b91c1c" };
+    return { label: `Overdue ${Math.abs(diffDays)}d`, color: "#b91c1c", days: diffDays };
   }
-  if (diffDays <= 3) {
-    return { label: diffDays === 0 ? "Due today" : `Due in ${diffDays}d`, color: "#b45309" };
+  if (diffDays === 0) {
+    return { label: "Due today", color: "#b45309", days: diffDays };
+  }
+  if (diffDays === 1) {
+    return { label: "Due tomorrow", color: "#b45309", days: diffDays };
+  }
+  if (diffDays <= 5) {
+    return { label: `Due in ${diffDays} days`, color: "#b45309", days: diffDays };
   }
   return {
     label: targetDate.toLocaleDateString("en-US", { month: "short", day: "numeric" }),
     color: "#64748b",
+    days: diffDays,
   };
+}
+
+function getRelativeTime(dateStr) {
+  if (!dateStr) return "";
+  const then = new Date(dateStr).getTime();
+  if (isNaN(then)) return "";
+  const diffMs = Date.now() - then;
+  const mins = Math.floor(diffMs / 60000);
+  if (mins < 60) return `${Math.max(mins, 1)}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  const days = Math.floor(hrs / 24);
+  return `${days}d ago`;
 }
 
 function DueDateBadge({ dueDate }) {
@@ -192,7 +227,7 @@ function StatusPill({ status, onChange }) {
         style={{
           display: "inline-flex",
           alignItems: "center",
-          gap: "4px",
+          gap: "6px",
           padding: "3px 9px",
           borderRadius: "5px",
           background: config.bg,
@@ -203,6 +238,7 @@ function StatusPill({ status, onChange }) {
           cursor: "pointer",
         }}
       >
+        <span style={{ width: 6, height: 6, borderRadius: "50%", background: config.color, flexShrink: 0 }} />
         {config.label}
         <ChevronDown size={11} strokeWidth={2.5} style={{ opacity: 0.6 }} />
       </button>
@@ -213,7 +249,7 @@ function StatusPill({ status, onChange }) {
           style={{
             position: "absolute",
             top: "110%",
-            left: 0,
+            right: 0,
             background: "#ffffff",
             borderRadius: "8px",
             border: "1px solid #e5e7eb",
@@ -244,10 +280,12 @@ function StatusPill({ status, onChange }) {
                   fontWeight: 500,
                   color: conf.color,
                   cursor: "pointer",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "6px",
                 }}
-                onMouseEnter={(e) => (e.currentTarget.style.background = "#f8fafc")}
-                onMouseLeave={(e) => (e.currentTarget.style.background = status === key ? "#f1f5f9" : "transparent")}
               >
+                <span style={{ width: 6, height: 6, borderRadius: "50%", background: conf.color, flexShrink: 0 }} />
                 {conf.label}
               </button>
             );
@@ -258,42 +296,28 @@ function StatusPill({ status, onChange }) {
   );
 }
 
-function PriorityLabel({ priority }) {
-  const config = PRIORITY_CONFIG[priority?.toLowerCase()] || { label: priority || "Normal", color: "#64748b" };
+function UserAvatar({ id, size = 24 }) {
+  const userInfo = USER_DIRECTORY[id] || { name: id ? `User #${id}` : "Unassigned", bg: "#94a3b8" };
+  const initials = id
+    ? userInfo.name.split(" ").map((n) => n[0]).join("").substring(0, 2).toUpperCase()
+    : "?";
   return (
-    <span style={{ fontSize: "13px", fontWeight: 600, color: config.color }}>
-      {config.label}
-    </span>
-  );
-}
-
-function UserBadge({ id }) {
-  if (!id) {
-    return <span style={{ fontSize: "13px", color: "#94a3b8" }}>Unassigned</span>;
-  }
-  const userInfo = USER_DIRECTORY[id] || { name: `User #${id}`, bg: "#64748b" };
-  const initials = userInfo.name.split(" ").map((n) => n[0]).join("").substring(0, 2).toUpperCase();
-
-  return (
-    <div style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
-      <div
-        style={{
-          width: "22px",
-          height: "22px",
-          borderRadius: "50%",
-          background: userInfo.bg,
-          color: "#ffffff",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          fontSize: "10px",
-          fontWeight: 700,
-          flexShrink: 0,
-        }}
-      >
-        {initials}
-      </div>
-      <span style={{ fontSize: "13px", fontWeight: 500, color: "#334155" }}>{userInfo.name}</span>
+    <div
+      style={{
+        width: size,
+        height: size,
+        borderRadius: "50%",
+        background: userInfo.bg,
+        color: "#ffffff",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        fontSize: size <= 24 ? "10px" : "12px",
+        fontWeight: 700,
+        flexShrink: 0,
+      }}
+    >
+      {initials}
     </div>
   );
 }
@@ -313,12 +337,13 @@ function MyIssues() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [priorityFilter, setPriorityFilter] = useState("");
-  const [viewMode, setViewMode] = useState("table");
+  const [viewMode, setViewMode] = useState("table"); // table = "List View", kanban = "Kanban View"
 
   const [selectedIds, setSelectedIds] = useState([]);
+  const [openMenuId, setOpenMenuId] = useState(null);
 
   const [showDrawer, setShowDrawer] = useState(false);
-  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [view, setView] = useState("list"); // "list" | "create"
   const [editingId, setEditingId] = useState(null);
 
   const [title, setTitle] = useState("");
@@ -330,9 +355,6 @@ function MyIssues() {
   const [estimatedHours, setEstimatedHours] = useState("");
   const [dueDate, setDueDate] = useState("");
 
-  // Builds the request params for the current tab, filters, and page.
-  // The tab is enforced server-side (assignee_id / reporter_id) so that
-  // pagination and totals stay correct no matter which page you're on.
   const buildParams = useCallback(() => {
     const params = { page, size };
     if (search.trim()) params.search = search;
@@ -345,8 +367,6 @@ function MyIssues() {
     return params;
   }, [page, size, search, statusFilter, priorityFilter, activeTab, user]);
 
-  // Local fallback filter (used only when the API is unreachable and we
-  // show mock data). Coerces to string to avoid number/string id mismatches.
   const applyLocalFilters = useCallback(
     (list) => {
       let filtered = list;
@@ -432,15 +452,13 @@ function MyIssues() {
     }
   }, [buildParams, applyLocalFilters]);
 
-  // `issues` is already scoped to the active tab by buildParams() (server-side
-  // filter, or the local mock fallback). Kept as its own memo, with a string-safe
-  // filter, so nothing breaks if the backend doesn't support assignee_id/reporter_id
-  // query params yet and returns the full unfiltered page instead.
-  const tabIssues = useMemo(() => {
+  const tabOnlyIssues = useMemo(() => {
     if (!user?.id) return issues;
     const field = activeTab === "assigned" ? "assignee_id" : "reporter_id";
     return issues.filter((i) => String(i[field]) === String(user.id));
   }, [issues, activeTab, user]);
+
+  const tabIssues = tabOnlyIssues;
 
   async function handleFastStatusChange(issueId, newStatus) {
     setIssues((prev) => prev.map((item) => (item.id === issueId ? { ...item, status: newStatus } : item)));
@@ -452,12 +470,59 @@ function MyIssues() {
     }
   }
 
-  const metrics = useMemo(() => {
-    const active = tabIssues.filter((i) => ["open", "in_progress", "reopened"].includes(i.status)).length;
-    const criticalOrHigh = tabIssues.filter((i) => ["critical", "high"].includes(i.priority)).length;
-    const resolved = tabIssues.filter((i) => ["resolved", "closed"].includes(i.status)).length;
-    return { total: tabIssues.length, active, criticalOrHigh, resolved };
-  }, [tabIssues]);
+  // Overview stats — right sidebar
+  const overview = useMemo(() => {
+    const activeCount = tabOnlyIssues.filter((i) => ["open", "in_progress", "reopened"].includes(i.status)).length;
+    const highPriorityCount = tabOnlyIssues.filter((i) => ["critical", "high"].includes(i.priority)).length;
+    const overdueCount = tabOnlyIssues.filter((i) => {
+      if (!i.due_date || ["resolved", "closed"].includes(i.status)) return false;
+      return getDueDateInfo(i.due_date).days < 0;
+    }).length;
+    const resolvedCount = tabOnlyIssues.filter((i) => ["resolved", "closed"].includes(i.status)).length;
+    return { activeCount, highPriorityCount, overdueCount, resolvedCount };
+  }, [tabOnlyIssues]);
+
+  // Upcoming deadlines — next 3 issues with a future due date, soonest first
+  const upcomingDeadlines = useMemo(() => {
+    return tabOnlyIssues
+      .filter((i) => i.due_date && !["resolved", "closed"].includes(i.status) && getDueDateInfo(i.due_date).days >= 0)
+      .sort((a, b) => new Date(a.due_date) - new Date(b.due_date))
+      .slice(0, 3);
+  }, [tabOnlyIssues]);
+
+  // Recent activity — most recently created issues in this tab, as a simple feed
+  // (a full cross-issue activity feed would need a system-wide activity endpoint,
+  // which isn't built yet — this approximates it from what's already loaded)
+  const recentActivity = useMemo(() => {
+    return [...tabOnlyIssues]
+      .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))
+      .slice(0, 3);
+  }, [tabOnlyIssues]);
+
+  const alertItems = useMemo(() => {
+    return tabOnlyIssues
+      .filter((issue) => ["critical", "high"].includes(issue.priority) || (issue.due_date && getDueDateInfo(issue.due_date).days <= 2))
+      .slice(0, 4)
+      .map((issue) => ({
+        id: issue.id,
+        title: issue.title,
+        type: ["critical", "high"].includes(issue.priority) ? "Urgent" : "Due soon",
+        color: ["critical", "high"].includes(issue.priority) ? "#dc2626" : "#b45309",
+      }));
+  }, [tabOnlyIssues]);
+
+  const chartData = useMemo(() => {
+    const counts = { open: 0, in_progress: 0, resolved: 0, closed: 0 };
+    tabOnlyIssues.forEach((issue) => {
+      counts[issue.status] = (counts[issue.status] || 0) + 1;
+    });
+    return [
+      { label: "Open", value: counts.open || 0, color: "#2563eb" },
+      { label: "In progress", value: counts.in_progress || 0, color: "#f59e0b" },
+      { label: "Resolved", value: counts.resolved || 0, color: "#16a34a" },
+      { label: "Closed", value: counts.closed || 0, color: "#64748b" },
+    ];
+  }, [tabOnlyIssues]);
 
   const kanbanColumns = useMemo(() => {
     return {
@@ -494,7 +559,7 @@ function MyIssues() {
 
   function openCreateModal() {
     resetForm();
-    setShowCreateModal(true);
+    setView("create");
   }
 
   function openDrawer(issue) {
@@ -553,45 +618,18 @@ function MyIssues() {
     }
   }
 
-  async function handleSaveCreateModal() {
-    if (!title.trim()) {
-      alert("Please enter a title for the issue.");
-      return;
+  async function handleIssueCreated(newIssue, pendingFiles) {
+    if (pendingFiles?.length && newIssue?.id) {
+      for (const file of pendingFiles) {
+        try {
+          await uploadAttachment(newIssue.id, file, user?.id);
+        } catch (err) {
+          console.warn("Attachment upload failed:", err.message);
+        }
+      }
     }
-
-    try {
-      await createIssue({
-        title,
-        description,
-        reporter_id: user?.id || 1,
-        assignee_id: assigneeId ? Number(assigneeId) : null,
-        group_id: groupId ? Number(groupId) : null,
-        priority,
-        due_date: dueDate || null,
-        estimated_hours: estimatedHours ? Number(estimatedHours) : null,
-      });
-      setShowCreateModal(false);
-      resetForm();
-      loadIssues();
-    } catch (err) {
-      console.warn("Error creating issue:", err.message);
-      const newObj = {
-        id: Date.now(),
-        title,
-        description,
-        priority,
-        status: "open",
-        reporter_id: user?.id || 1,
-        assignee_id: assigneeId ? Number(assigneeId) : undefined,
-        group_id: groupId ? Number(groupId) : undefined,
-        estimated_hours: estimatedHours ? Number(estimatedHours) : undefined,
-        due_date: dueDate || undefined,
-      };
-      setIssues((prev) => [newObj, ...prev]);
-      setTotal((t) => t + 1);
-      setShowCreateModal(false);
-      resetForm();
-    }
+    setView("list");
+    loadIssues();
   }
 
   async function handleDelete(id, e) {
@@ -607,33 +645,7 @@ function MyIssues() {
       setTotal((t) => Math.max(0, t - 1));
       if (showDrawer && editingId === id) setShowDrawer(false);
     }
-  }
-
-  async function handleBulkDelete() {
-    if (!selectedIds.length) return;
-    if (!window.confirm(`Delete ${selectedIds.length} selected issue(s)?`)) return;
-
-    try {
-      await Promise.all(selectedIds.map((id) => deleteIssue(id)));
-      setSelectedIds([]);
-      loadIssues();
-    } catch (err) {
-      console.warn("Error bulk deleting:", err.message);
-      setIssues((prev) => prev.filter((i) => !selectedIds.includes(i.id)));
-      setSelectedIds([]);
-    }
-  }
-
-  function toggleSelectOne(id, e) {
-    if (e) e.stopPropagation();
-    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
-  }
-
-  const allSelected = tabIssues.length > 0 && tabIssues.every((i) => selectedIds.includes(i.id));
-
-  function toggleSelectAll(e) {
-    if (e) e.stopPropagation();
-    setSelectedIds(allSelected ? [] : tabIssues.map((i) => i.id));
+    setOpenMenuId(null);
   }
 
   function clearFilters() {
@@ -645,370 +657,473 @@ function MyIssues() {
 
   const totalPages = Math.ceil(total / size) || 1;
 
+  if (view === "create") {
+    return (
+      <CreateIssuePage
+        user={user}
+        users={Object.entries(USER_DIRECTORY).map(([id, u]) => ({ id: Number(id), name: u.name }))}
+        onCancel={() => setView("list")}
+        onCreated={handleIssueCreated}
+        createIssue={createIssue}
+      />
+    );
+  }
+
   return (
-    <div style={{ maxWidth: "1320px", margin: "0 auto", fontFamily: "inherit" }}>
-      {/* PAGE HEADER */}
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "flex-start",
-          marginBottom: "20px",
-          flexWrap: "wrap",
-          gap: "12px",
-        }}
-      >
-        <div>
-          <h1 style={{ margin: 0, fontSize: "22px", fontWeight: 700, color: "#0f172a" }}>Issues</h1>
-          <p style={{ margin: "4px 0 0", color: "#64748b", fontSize: "13px" }}>
-            Track and manage issues assigned to you or reported by you.
-          </p>
-        </div>
-
-        <button style={ui.btnPrimary} onClick={openCreateModal}>
-          <Plus size={15} strokeWidth={2.5} />
-          New Issue
-        </button>
-      </div>
-
-      {/* TABS */}
-      <div style={{ display: "flex", gap: "4px", borderBottom: "1px solid #e5e7eb", marginBottom: "20px" }}>
-        {TABS.map((tab) => {
-          const active = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              onClick={() => {
-                setActiveTab(tab.id);
-                setSelectedIds([]);
-                setPage(1);
-              }}
-              style={{
-                border: "none",
-                background: "transparent",
-                padding: "10px 4px",
-                marginRight: "20px",
-                fontSize: "14px",
-                fontWeight: 600,
-                color: active ? "#111827" : "#6b7280",
-                borderBottom: active ? "2px solid #111827" : "2px solid transparent",
-                cursor: "pointer",
-              }}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* KPI METRICS */}
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
-          gap: "12px",
-          marginBottom: "20px",
-        }}
-      >
-        {[
-          { label: "Total", value: metrics.total, color: "#0f172a" },
-          { label: "Active", value: metrics.active, color: "#b45309" },
-          { label: "High & Critical", value: metrics.criticalOrHigh, color: "#b91c1c" },
-          { label: "Resolved", value: metrics.resolved, color: "#15803d" },
-        ].map((m) => (
-          <div key={m.label} style={{ ...ui.card, padding: "14px 16px" }}>
-            <div style={ui.label}>{m.label}</div>
-            <div style={{ fontSize: "24px", fontWeight: 700, color: m.color, marginTop: "4px" }}>{m.value}</div>
-          </div>
-        ))}
-      </div>
-
-      {/* FILTER BAR */}
-      <div
-        style={{
-          ...ui.card,
-          padding: "12px 16px",
-          marginBottom: "16px",
-          display: "flex",
-          flexWrap: "wrap",
-          gap: "10px",
-          alignItems: "center",
-          justifyContent: "space-between",
-        }}
-      >
-        <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center", flex: 1 }}>
-          <div style={{ position: "relative", minWidth: "220px" }}>
-            <Search
-              size={14}
-              style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)", color: "#94a3b8" }}
-            />
-            <input
-              placeholder="Search issues..."
-              value={search}
-              onChange={(e) => {
-                setPage(1);
-                setSearch(e.target.value);
-              }}
-              style={{ ...ui.input, paddingLeft: "30px" }}
-            />
-          </div>
-
-          <select
-            value={statusFilter}
-            onChange={(e) => {
-              setPage(1);
-              setStatusFilter(e.target.value);
-            }}
-            style={{ ...ui.input, width: "auto", cursor: "pointer" }}
-          >
-            <option value="">All statuses</option>
-            <option value="open">Open</option>
-            <option value="in_progress">In Progress</option>
-            <option value="resolved">Resolved</option>
-            <option value="closed">Closed</option>
-          </select>
-
-          <select
-            value={priorityFilter}
-            onChange={(e) => {
-              setPage(1);
-              setPriorityFilter(e.target.value);
-            }}
-            style={{ ...ui.input, width: "auto", cursor: "pointer" }}
-          >
-            <option value="">All priorities</option>
-            <option value="critical">Critical</option>
-            <option value="high">High</option>
-            <option value="medium">Medium</option>
-            <option value="low">Low</option>
-          </select>
-
-          {(search || statusFilter || priorityFilter) && (
-            <button onClick={clearFilters} style={{ ...ui.btnSecondary, border: "none", background: "#f1f5f9" }}>
-              Reset
-            </button>
-          )}
-        </div>
-
-        <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
-          {selectedIds.length > 0 && (
-            <button onClick={handleBulkDelete} style={ui.btnDanger}>
-              <Trash2 size={12} />
-              Delete ({selectedIds.length})
-            </button>
-          )}
-
-          <div style={{ display: "flex", background: "#f1f5f9", borderRadius: "6px", padding: "2px" }}>
-            {["table", "kanban"].map((mode) => (
-              <button
-                key={mode}
-                onClick={() => setViewMode(mode)}
-                style={{
-                  border: "none",
-                  background: viewMode === mode ? "#ffffff" : "transparent",
-                  color: viewMode === mode ? "#0f172a" : "#64748b",
-                  boxShadow: viewMode === mode ? "0 1px 2px rgba(0,0,0,0.06)" : "none",
-                  padding: "6px 12px",
-                  borderRadius: "5px",
-                  fontSize: "12px",
-                  fontWeight: 600,
-                  cursor: "pointer",
-                  textTransform: "capitalize",
-                }}
-              >
-                {mode}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* ERROR MESSAGE */}
-      {error && (
+    <div style={{ fontFamily: "inherit", paddingBottom: "24px" }} onClick={() => setOpenMenuId(null)}>
+      <div style={{ marginBottom: "20px", display: "grid", gap: "16px" }}>
         <div
           style={{
-            padding: "12px 16px",
-            borderRadius: "8px",
-            background: "#fef2f2",
-            border: "1px solid #fecaca",
-            color: "#b91c1c",
-            fontSize: "13px",
-            fontWeight: 500,
-            marginBottom: "16px",
+            ...ui.card,
+            padding: "22px 24px",
+            background: "linear-gradient(135deg, #eff6ff 0%, #f8fbff 100%)",
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            flexWrap: "wrap",
+            gap: "12px",
           }}
         >
-          {error}
-        </div>
-      )}
-
-      {/* MAIN CONTENT */}
-      {loading ? (
-        <div style={{ ...ui.card, padding: "60px", textAlign: "center", color: "#64748b", fontSize: "14px" }}>
-          Loading issues...
-        </div>
-      ) : tabIssues.length === 0 ? (
-        <div style={{ ...ui.card, padding: "60px 20px", textAlign: "center" }}>
-          <h3 style={{ margin: 0, color: "#0f172a", fontSize: "16px", fontWeight: 600 }}>No issues found</h3>
-          <p style={{ margin: "6px 0 16px", color: "#64748b", fontSize: "13px" }}>
-            {activeTab === "assigned"
-              ? "No issues are currently assigned to you."
-              : "You haven't reported any issues yet."}
-          </p>
-          <button onClick={openCreateModal} style={ui.btnPrimary}>
-            <Plus size={14} strokeWidth={2.5} />
+          <div>
+            <div style={{ fontSize: "12px", fontWeight: 700, letterSpacing: "0.14em", textTransform: "uppercase", color: "#4f46e5" }}>
+              Company issue command center
+            </div>
+            <h1 style={{ margin: "6px 0 4px", fontSize: "28px", fontWeight: 800, color: "#0f172a" }}>My Issues</h1>
+            <p style={{ margin: 0, color: "#64748b", fontSize: "13px" }}>
+              Track ownership, resolve urgent work faster, and keep every task visible across the company.
+            </p>
+          </div>
+          <button style={ui.btnPrimary} onClick={openCreateModal}>
+            <Plus size={15} strokeWidth={2.5} />
             Create Issue
           </button>
         </div>
-      ) : viewMode === "table" ? (
-        <div style={{ ...ui.card, overflow: "hidden" }}>
-          <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left" }}>
-            <thead>
-              <tr style={{ background: "#f8fafc", borderBottom: "1px solid #e5e7eb" }}>
-                <th style={{ padding: "10px 14px", width: "36px" }}>
-                  <input type="checkbox" checked={allSelected} onChange={toggleSelectAll} style={{ cursor: "pointer" }} />
-                </th>
-                {["ID", "Title", "Status", "Priority", "Due Date", "Reporter", "Assignee"].map((h) => (
-                  <th key={h} style={{ padding: "10px 14px", fontSize: "11px", fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: "0.03em" }}>
-                    {h}
-                  </th>
-                ))}
-                <th style={{ padding: "10px 14px", fontSize: "11px", fontWeight: 700, color: "#64748b", textTransform: "uppercase", textAlign: "right" }}>
-                  Actions
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {tabIssues.map((issue) => {
-                const isSelected = selectedIds.includes(issue.id);
-                return (
-                  <tr
-                    key={issue.id}
-                    onClick={() => openDrawer(issue)}
-                    style={{
-                      borderBottom: "1px solid #f1f5f9",
-                      background: isSelected ? "#f8fafc" : "transparent",
-                      cursor: "pointer",
-                    }}
-                    onMouseEnter={(e) => { if (!isSelected) e.currentTarget.style.background = "#fafafa"; }}
-                    onMouseLeave={(e) => { if (!isSelected) e.currentTarget.style.background = "transparent"; }}
-                  >
-                    <td style={{ padding: "12px 14px" }}>
-                      <input type="checkbox" checked={isSelected} onChange={(e) => toggleSelectOne(issue.id, e)} style={{ cursor: "pointer" }} />
-                    </td>
-                    <td style={{ padding: "12px 14px", fontSize: "13px", fontWeight: 600, color: "#64748b" }}>
-                      #{issue.id}
-                    </td>
-                    <td style={{ padding: "12px 14px", fontSize: "13px", fontWeight: 600, color: "#0f172a", maxWidth: "320px" }}>
-                      {issue.title}
-                    </td>
-                    <td style={{ padding: "12px 14px" }}>
-                      <StatusPill status={issue.status} onChange={(newSt) => handleFastStatusChange(issue.id, newSt)} />
-                    </td>
-                    <td style={{ padding: "12px 14px" }}>
-                      <PriorityLabel priority={issue.priority} />
-                    </td>
-                    <td style={{ padding: "12px 14px" }}>
-                      <DueDateBadge dueDate={issue.due_date} />
-                    </td>
-                    <td style={{ padding: "12px 14px" }}>
-                      <UserBadge id={issue.reporter_id} />
-                    </td>
-                    <td style={{ padding: "12px 14px" }}>
-                      <UserBadge id={issue.assignee_id} />
-                    </td>
-                    <td style={{ padding: "12px 14px", textAlign: "right" }}>
-                      <button onClick={(e) => handleDelete(issue.id, e)} title="Delete issue" style={ui.btnDanger}>
-                        <Trash2 size={12} />
-                        Delete
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "12px" }}>
+          <div style={{ ...ui.card, padding: "14px 16px", background: "#ffffff" }}>
+            <div style={{ fontSize: "12px", fontWeight: 700, color: "#4f46e5", textTransform: "uppercase", letterSpacing: "0.08em" }}>Active work</div>
+            <div style={{ fontSize: "22px", fontWeight: 800, color: "#0f172a", marginTop: "6px" }}>{overview.activeCount}</div>
+          </div>
+          <div style={{ ...ui.card, padding: "14px 16px", background: "#ffffff" }}>
+            <div style={{ fontSize: "12px", fontWeight: 700, color: "#dc2626", textTransform: "uppercase", letterSpacing: "0.08em" }}>Urgent</div>
+            <div style={{ fontSize: "22px", fontWeight: 800, color: "#0f172a", marginTop: "6px" }}>{overview.highPriorityCount}</div>
+          </div>
+          <div style={{ ...ui.card, padding: "14px 16px", background: "#ffffff" }}>
+            <div style={{ fontSize: "12px", fontWeight: 700, color: "#b45309", textTransform: "uppercase", letterSpacing: "0.08em" }}>Overdue</div>
+            <div style={{ fontSize: "22px", fontWeight: 800, color: "#0f172a", marginTop: "6px" }}>{overview.overdueCount}</div>
+          </div>
+          <div style={{ ...ui.card, padding: "14px 16px", background: "#ffffff" }}>
+            <div style={{ fontSize: "12px", fontWeight: 700, color: "#15803d", textTransform: "uppercase", letterSpacing: "0.08em" }}>Resolved</div>
+            <div style={{ fontSize: "22px", fontWeight: 800, color: "#0f172a", marginTop: "6px" }}>{overview.resolvedCount}</div>
+          </div>
         </div>
-      ) : (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "16px", alignItems: "start" }}>
-          {Object.keys(kanbanColumns).map((colKey) => {
-            const col = kanbanColumns[colKey];
-            return (
-              <div key={colKey} style={{ ...ui.card, background: "#f8fafc", padding: "14px", minHeight: "420px" }}>
-                <div
+
+        <div style={{ display: "grid", gridTemplateColumns: "1.15fr 0.85fr", gap: "12px", marginTop: "12px" }}>
+          <div style={{ ...ui.card, padding: "14px 16px", background: "#ffffff" }}>
+            <div style={{ fontSize: "12px", fontWeight: 700, color: "#4f46e5", textTransform: "uppercase", letterSpacing: "0.08em" }}>Today’s focus</div>
+            <div style={{ marginTop: "8px", display: "flex", flexDirection: "column", gap: "8px" }}>
+              {upcomingDeadlines.length === 0 ? (
+                <div style={{ fontSize: "13px", color: "#64748b" }}>No urgent deadlines are on the horizon.</div>
+              ) : (
+                upcomingDeadlines.map((issue) => (
+                  <div key={issue.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px", padding: "8px 10px", borderRadius: "10px", background: "#f8fbff" }}>
+                    <div>
+                      <div style={{ fontSize: "13px", fontWeight: 700, color: "#0f172a" }}>{issue.title}</div>
+                      <div style={{ fontSize: "12px", color: "#64748b" }}>{issue.due_date ? new Date(issue.due_date).toLocaleDateString() : "No due date"}</div>
+                    </div>
+                    <span style={{ fontSize: "12px", fontWeight: 700, color: "#b45309" }}>{issue.priority?.toUpperCase()}</span>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+          <div style={{ ...ui.card, padding: "14px 16px", background: "#ffffff" }}>
+            <div style={{ fontSize: "12px", fontWeight: 700, color: "#0f766e", textTransform: "uppercase", letterSpacing: "0.08em" }}>Latest activity</div>
+            <div style={{ marginTop: "8px", display: "flex", flexDirection: "column", gap: "8px" }}>
+              {recentActivity.length === 0 ? (
+                <div style={{ fontSize: "13px", color: "#64748b" }}>No recent activity in this view.</div>
+              ) : (
+                recentActivity.map((issue) => (
+                  <div key={issue.id} style={{ padding: "8px 10px", borderRadius: "10px", background: "#f8fafc" }}>
+                    <div style={{ fontSize: "13px", fontWeight: 700, color: "#0f172a" }}>{issue.title}</div>
+                    <div style={{ fontSize: "12px", color: "#64748b", marginTop: "2px" }}>{getRelativeTime(issue.created_at)}</div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginTop: "12px" }}>
+          <InsightChart title="Status mix" data={chartData} />
+          <div style={{ ...ui.card, padding: "14px 16px", background: "#ffffff" }}>
+            <div style={{ fontSize: "12px", fontWeight: 700, color: "#dc2626", textTransform: "uppercase", letterSpacing: "0.08em" }}>Live alerts</div>
+            <div style={{ marginTop: "8px", display: "flex", flexDirection: "column", gap: "8px" }}>
+              {alertItems.length === 0 ? (
+                <div style={{ fontSize: "13px", color: "#64748b" }}>No active alerts. You are in a good spot.</div>
+              ) : (
+                alertItems.map((item) => (
+                  <div key={item.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 10px", borderRadius: "10px", background: "#fef2f2" }}>
+                    <div>
+                      <div style={{ fontSize: "13px", fontWeight: 700, color: "#0f172a" }}>{item.title}</div>
+                      <div style={{ fontSize: "12px", color: "#64748b" }}>{item.type}</div>
+                    </div>
+                    <span style={{ color: item.color, fontSize: "12px", fontWeight: 700 }}>{item.type}</span>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div style={{ display: "flex", gap: "20px", alignItems: "flex-start", flexWrap: "wrap" }}>
+        {/* MAIN COLUMN */}
+        <div style={{ flex: 1, minWidth: 0 }}>
+          {/* ASSIGNED / REPORTED TABS */}
+          <div style={{ display: "flex", gap: "4px", borderBottom: "1px solid #e5e7eb", marginBottom: "16px" }}>
+            {TABS.map((tab) => {
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  onClick={() => {
+                    setActiveTab(tab.id);
+                    setSelectedIds([]);
+                    setPage(1);
+                  }}
                   style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    marginBottom: "12px",
-                    paddingBottom: "8px",
-                    borderBottom: "1px solid #e5e7eb",
+                    border: "none",
+                    background: "transparent",
+                    padding: "10px 4px",
+                    marginRight: "20px",
+                    fontSize: "14px",
+                    fontWeight: 600,
+                    color: active ? "#111827" : "#6b7280",
+                    borderBottom: active ? "2px solid #2563eb" : "2px solid transparent",
+                    cursor: "pointer",
                   }}
                 >
-                  <span style={{ fontSize: "13px", fontWeight: 700, color: "#0f172a" }}>{col.title}</span>
-                  <span style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: "10px", padding: "1px 8px", fontSize: "11px", fontWeight: 700, color: "#64748b" }}>
-                    {col.items.length}
-                  </span>
-                </div>
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
 
-                <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                  {col.items.length === 0 ? (
-                    <div style={{ padding: "24px 8px", textAlign: "center", fontSize: "12px", color: "#94a3b8", border: "1px dashed #e2e8f0", borderRadius: "6px" }}>
-                      No issues
-                    </div>
-                  ) : (
-                    col.items.map((item) => (
-                      <div
-                        key={item.id}
-                        onClick={() => openDrawer(item)}
-                        style={{ ...ui.card, padding: "12px 14px", cursor: "pointer" }}
-                        onMouseEnter={(e) => (e.currentTarget.style.borderColor = "#cbd5e1")}
-                        onMouseLeave={(e) => (e.currentTarget.style.borderColor = "#e5e7eb")}
-                      >
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
-                          <span style={{ fontSize: "11px", fontWeight: 700, color: "#64748b" }}>#{item.id}</span>
-                          <DueDateBadge dueDate={item.due_date} />
+          {/* LIST / KANBAN VIEW TABS */}
+          <div style={{ display: "flex", gap: "4px", marginBottom: "16px" }}>
+            {[
+              { key: "table", label: "List View" },
+              { key: "kanban", label: "Kanban View" },
+            ].map((v) => {
+              const active = viewMode === v.key;
+              return (
+                <button
+                  key={v.key}
+                  onClick={() => setViewMode(v.key)}
+                  style={{
+                    border: "none",
+                    background: "transparent",
+                    padding: "6px 4px",
+                    marginRight: "20px",
+                    fontSize: "13px",
+                    fontWeight: 600,
+                    color: active ? "#2563eb" : "#94a3b8",
+                    borderBottom: active ? "2px solid #2563eb" : "2px solid transparent",
+                    cursor: "pointer",
+                  }}
+                >
+                  {v.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* FILTER BAR */}
+          <div
+            style={{
+              ...ui.card,
+              padding: "12px",
+              marginBottom: "16px",
+              display: "flex",
+              flexWrap: "wrap",
+              gap: "8px",
+              alignItems: "center",
+              background: "#ffffff",
+            }}
+          >
+            <div style={{ position: "relative", minWidth: "200px", flex: 1 }}>
+              <Search size={14} style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)", color: "#94a3b8" }} />
+              <input
+                placeholder="Search issues..."
+                value={search}
+                onChange={(e) => { setPage(1); setSearch(e.target.value); }}
+                style={{ ...ui.input, paddingLeft: "30px" }}
+              />
+            </div>
+            <select value={statusFilter} onChange={(e) => { setPage(1); setStatusFilter(e.target.value); }} style={{ ...ui.input, width: "auto", cursor: "pointer" }}>
+              <option value="">All Status</option>
+              <option value="open">Open</option>
+              <option value="in_progress">In Progress</option>
+              <option value="resolved">Resolved</option>
+              <option value="closed">Closed</option>
+              <option value="reopened">Reopened</option>
+            </select>
+            <select value={priorityFilter} onChange={(e) => { setPage(1); setPriorityFilter(e.target.value); }} style={{ ...ui.input, width: "auto", cursor: "pointer" }}>
+              <option value="">All Priorities</option>
+              <option value="critical">Critical</option>
+              <option value="high">High</option>
+              <option value="medium">Medium</option>
+              <option value="low">Low</option>
+            </select>
+            {(search || statusFilter || priorityFilter) && (
+              <button onClick={clearFilters} style={{ ...ui.btnSecondary, border: "none", background: "#f1f5f9" }}>
+                Reset
+              </button>
+            )}
+          </div>
+
+          {error && (
+            <div style={{ padding: "12px 16px", borderRadius: "8px", background: "#fef2f2", border: "1px solid #fecaca", color: "#b91c1c", fontSize: "13px", fontWeight: 500, marginBottom: "16px" }}>
+              {error}
+            </div>
+          )}
+
+          {/* MAIN CONTENT */}
+          {loading ? (
+            <div style={{ ...ui.card, padding: "60px", textAlign: "center", color: "#64748b", fontSize: "14px" }}>
+              Loading issues...
+            </div>
+          ) : tabIssues.length === 0 ? (
+            <div style={{ ...ui.card, padding: "60px 20px", textAlign: "center" }}>
+              <h3 style={{ margin: 0, color: "#0f172a", fontSize: "16px", fontWeight: 600 }}>No issues found</h3>
+              <p style={{ margin: "6px 0 16px", color: "#64748b", fontSize: "13px" }}>
+                {activeTab === "assigned" ? "No issues are currently assigned to you." : "You haven't reported any issues yet."}
+              </p>
+              <button onClick={openCreateModal} style={ui.btnPrimary}>
+                <Plus size={14} strokeWidth={2.5} />
+                Create Issue
+              </button>
+            </div>
+          ) : viewMode === "table" ? (
+            <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+              {tabIssues.map((issue) => {
+                const pConf = PRIORITY_CONFIG[issue.priority?.toLowerCase()] || { accent: "#cbd5e1" };
+                return (
+                  <div
+                    key={issue.id}
+                    style={{
+                      ...ui.card,
+                      borderLeft: `4px solid ${pConf.accent}`,
+                      padding: "16px 18px",
+                      cursor: "default",
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      gap: "16px",
+                      flexWrap: "wrap",
+                      background: "linear-gradient(145deg, #ffffff 0%, #f8fbff 100%)",
+                      transition: "transform 180ms ease, box-shadow 180ms ease",
+                    }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.transform = "translateY(-2px)";
+                      e.currentTarget.style.boxShadow = "0 20px 45px rgba(15, 23, 42, 0.12)";
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.transform = "translateY(0)";
+                      e.currentTarget.style.boxShadow = "0 18px 45px rgba(15, 23, 42, 0.08)";
+                    }}
+                    style={{
+                      ...ui.card,
+                      borderLeft: `4px solid ${pConf.accent}`,
+                      padding: "16px 18px",
+                      cursor: "pointer",
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      gap: "16px",
+                      flexWrap: "wrap",
+                      background: "linear-gradient(145deg, #ffffff 0%, #f8fbff 100%)",
+                      transition: "transform 180ms ease, box-shadow 180ms ease",
+                    }}
+                  >
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <h4 style={{ margin: 0, fontSize: "15px", fontWeight: 700, color: "#0f172a" }}>{issue.title}</h4>
+                      <p style={{ margin: "4px 0 10px", fontSize: "12.5px", color: "#94a3b8" }}>
+                        Created {getRelativeTime(issue.created_at)}
+                      </p>
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", alignItems: "center" }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                          <UserAvatar id={issue.reporter_id} />
+                          <span style={{ fontSize: "13px", fontWeight: 500, color: "#334155" }}>
+                            {issue.reporter_id || "—"}
+                          </span>
                         </div>
-                        <h4 style={{ margin: "0 0 10px 0", fontSize: "13px", fontWeight: 600, color: "#0f172a", lineHeight: "1.4" }}>
-                          {item.title}
-                        </h4>
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingTop: "8px", borderTop: "1px solid #f1f5f9" }}>
-                          <PriorityLabel priority={item.priority} />
-                          <UserBadge id={item.assignee_id} />
+                        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                          <UserAvatar id={issue.assignee_id} />
+                          <span style={{ fontSize: "13px", fontWeight: 500, color: "#334155" }}>
+                            {issue.assignee_id || "Unassigned"}
+                          </span>
+                        </div>
+                        <div style={{ fontSize: "12.5px", color: "#64748b" }}>
+                          {issue.group_id || "Unassigned"}
                         </div>
                       </div>
-                    ))
-                  )}
-                </div>
-              </div>
-            );
-          })}
+                    </div>
+
+                    <div style={{ display: "flex", alignItems: "center", gap: "20px" }}>
+                      <StatusPill status={issue.status} onChange={(newSt) => handleFastStatusChange(issue.id, newSt)} />
+                      <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                        <Calendar size={13} style={{ color: "#94a3b8" }} />
+                        <DueDateBadge dueDate={issue.due_date} />
+                      </div>
+                      <div style={{ position: "relative" }}>
+                        <button
+                          onClick={(e) => { e.stopPropagation(); setOpenMenuId(openMenuId === issue.id ? null : issue.id); }}
+                          style={{ border: "none", background: "transparent", cursor: "pointer", padding: "4px", display: "flex" }}
+                        >
+                          <MoreVertical size={16} style={{ color: "#94a3b8" }} />
+                        </button>
+                        {openMenuId === issue.id && (
+                          <div
+                            onClick={(e) => e.stopPropagation()}
+                            style={{ position: "absolute", top: "110%", right: 0, background: "#fff", border: "1px solid #e5e7eb", borderRadius: "8px", boxShadow: "0 8px 20px rgba(15,23,42,0.08)", zIndex: 1000, minWidth: "120px", padding: "4px" }}
+                          >
+                            <button onClick={(e) => handleDelete(issue.id, e)} style={{ width: "100%", textAlign: "left", border: "none", background: "transparent", padding: "6px 8px", fontSize: "12px", color: "#b91c1c", cursor: "pointer", display: "flex", alignItems: "center", gap: "6px" }}>
+                              <Trash2 size={12} /> Delete
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "16px", alignItems: "start" }}>
+              {Object.keys(kanbanColumns).map((colKey) => {
+                const col = kanbanColumns[colKey];
+                return (
+                  <div key={colKey} style={{ ...ui.card, background: "#f8fafc", padding: "14px", minHeight: "360px" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px", paddingBottom: "8px", borderBottom: "1px solid #e5e7eb" }}>
+                      <span style={{ fontSize: "13px", fontWeight: 700, color: "#0f172a" }}>{col.title}</span>
+                      <span style={{ background: "#fff", border: "1px solid #e2e8f0", borderRadius: "10px", padding: "1px 8px", fontSize: "11px", fontWeight: 700, color: "#64748b" }}>
+                        {col.items.length}
+                      </span>
+                    </div>
+                    <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                      {col.items.length === 0 ? (
+                        <div style={{ padding: "20px 8px", textAlign: "center", fontSize: "12px", color: "#94a3b8", border: "1px dashed #e2e8f0", borderRadius: "6px" }}>
+                          No issues
+                        </div>
+                      ) : (
+                        col.items.map((item) => {
+                          const pConf = PRIORITY_CONFIG[item.priority?.toLowerCase()] || { accent: "#cbd5e1" };
+                          return (
+                            <div
+                              key={item.id}
+                              onClick={() => openDrawer(item)}
+                              style={{ ...ui.card, borderLeft: `3px solid ${pConf.accent}`, padding: "10px 12px", cursor: "pointer" }}
+                            >
+                              <h4 style={{ margin: "0 0 8px", fontSize: "13px", fontWeight: 600, color: "#0f172a" }}>{item.title}</h4>
+                              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                                <UserAvatar id={item.assignee_id} size={20} />
+                                <DueDateBadge dueDate={item.due_date} />
+                              </div>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* PAGINATION */}
+          <div style={{ marginTop: "16px", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px" }}>
+            <span style={{ fontSize: "13px", color: "#64748b" }}>
+              Showing <strong>{tabIssues.length}</strong> of <strong>{total}</strong> issues
+            </span>
+            <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+              <button disabled={page === 1} onClick={() => setPage((p) => Math.max(1, p - 1))} style={{ ...ui.btnSecondary, opacity: page === 1 ? 0.5 : 1 }}>Previous</button>
+              <span style={{ fontSize: "13px", fontWeight: 600, color: "#334155", padding: "0 4px" }}>Page {page} of {totalPages}</span>
+              <button disabled={page >= totalPages} onClick={() => setPage((p) => Math.min(totalPages, p + 1))} style={{ ...ui.btnSecondary, opacity: page >= totalPages ? 0.5 : 1 }}>Next</button>
+            </div>
+          </div>
         </div>
-      )}
 
-      {/* PAGINATION */}
-      <div style={{ marginTop: "20px", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px" }}>
-        <span style={{ fontSize: "13px", color: "#64748b" }}>
-          Showing <strong>{tabIssues.length}</strong> of <strong>{total}</strong> issues
-        </span>
+        {/* RIGHT SIDEBAR */}
+        <div style={{ width: "300px", flexShrink: 0, display: "flex", flexDirection: "column", gap: "16px", position: "sticky", top: "20px" }}>
+          {/* OVERVIEW */}
+          <div style={{ ...ui.card, padding: "16px", background: "linear-gradient(135deg, #ffffff 0%, #f8fbff 100%)" }}>
+            <h3 style={{ margin: "0 0 12px", fontSize: "15px", fontWeight: 700, color: "#0f172a" }}>Overview</h3>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+              <div style={{ background: "#f8fafc", borderRadius: "8px", padding: "12px" }}>
+                <div style={{ fontSize: "20px", fontWeight: 700, color: "#2563eb" }}>{overview.activeCount}</div>
+                <div style={{ fontSize: "11px", color: "#64748b", marginTop: "2px" }}>Active</div>
+              </div>
+              <div style={{ background: "#f8fafc", borderRadius: "8px", padding: "12px" }}>
+                <div style={{ fontSize: "20px", fontWeight: 700, color: "#b91c1c" }}>{overview.highPriorityCount}</div>
+                <div style={{ fontSize: "11px", color: "#64748b", marginTop: "2px" }}>High Priority</div>
+              </div>
+              <div style={{ background: "#f8fafc", borderRadius: "8px", padding: "12px" }}>
+                <div style={{ fontSize: "20px", fontWeight: 700, color: "#b45309" }}>{overview.overdueCount}</div>
+                <div style={{ fontSize: "11px", color: "#64748b", marginTop: "2px" }}>Overdue</div>
+              </div>
+              <div style={{ background: "#f8fafc", borderRadius: "8px", padding: "12px" }}>
+                <div style={{ fontSize: "20px", fontWeight: 700, color: "#15803d" }}>{overview.resolvedCount}</div>
+                <div style={{ fontSize: "11px", color: "#64748b", marginTop: "2px" }}>Resolved</div>
+              </div>
+            </div>
+          </div>
 
-        <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-          <button
-            disabled={page === 1}
-            onClick={() => setPage((p) => Math.max(1, p - 1))}
-            style={{ ...ui.btnSecondary, opacity: page === 1 ? 0.5 : 1, cursor: page === 1 ? "not-allowed" : "pointer" }}
-          >
-            Previous
-          </button>
-          <span style={{ fontSize: "13px", fontWeight: 600, color: "#334155", padding: "0 4px" }}>
-            Page {page} of {totalPages}
-          </span>
-          <button
-            disabled={page >= totalPages}
-            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-            style={{ ...ui.btnSecondary, opacity: page >= totalPages ? 0.5 : 1, cursor: page >= totalPages ? "not-allowed" : "pointer" }}
-          >
-            Next
-          </button>
+          {/* UPCOMING DEADLINES */}
+          <div style={{ ...ui.card, padding: "16px", background: "linear-gradient(135deg, #ffffff 0%, #f8fbff 100%)" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px" }}>
+              <h3 style={{ margin: 0, fontSize: "15px", fontWeight: 700, color: "#0f172a" }}>Upcoming Deadlines</h3>
+            </div>
+            {upcomingDeadlines.length === 0 ? (
+              <p style={{ margin: 0, fontSize: "12.5px", color: "#94a3b8" }}>Nothing due soon.</p>
+            ) : (
+              <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                {upcomingDeadlines.map((issue) => {
+                  const info = getDueDateInfo(issue.due_date);
+                  return (
+                    <div key={issue.id} onClick={() => openDrawer(issue)} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", cursor: "pointer" }}>
+                      <span style={{ fontSize: "13px", fontWeight: 600, color: "#0f172a" }}>{issue.title}</span>
+                      <span style={{ fontSize: "12px", fontWeight: 600, color: info.color, whiteSpace: "nowrap", marginLeft: "8px" }}>{info.label}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* RECENT ACTIVITY */}
+          <div style={{ ...ui.card, padding: "16px", background: "linear-gradient(135deg, #ffffff 0%, #f8fbff 100%)" }}>
+            <h3 style={{ margin: "0 0 10px", fontSize: "15px", fontWeight: 700, color: "#0f172a" }}>Recent Activity</h3>
+            {recentActivity.length === 0 ? (
+              <p style={{ margin: 0, fontSize: "12.5px", color: "#94a3b8" }}>No recent activity.</p>
+            ) : (
+              <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+                {recentActivity.map((issue) => (
+                  <div key={issue.id} style={{ display: "flex", gap: "10px" }}>
+                    <UserAvatar id={issue.reporter_id} size={26} />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontSize: "12.5px", color: "#475569" }}>
+                        <strong style={{ color: "#0f172a" }}>{USER_DIRECTORY[issue.reporter_id]?.name || "Someone"}</strong> reported issue
+                      </div>
+                      <div style={{ fontSize: "13px", fontWeight: 600, color: "#0f172a" }}>{issue.title}</div>
+                      <div style={{ fontSize: "11px", color: "#94a3b8", marginTop: "2px" }}>{getRelativeTime(issue.created_at)}</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
@@ -1038,7 +1153,44 @@ function MyIssues() {
               </div>
             </div>
 
-            <div style={{ flex: 1, padding: "20px", overflowY: "auto" }}>
+            <div style={{ flex: 1, padding: "20px", overflowY: "auto", background: "#f8fafc" }}>
+              <div style={{ ...ui.card, padding: "16px", background: "linear-gradient(135deg, #eff6ff 0%, #f8fbff 100%)", marginBottom: "16px" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "12px", flexWrap: "wrap" }}>
+                  <div>
+                    <div style={{ fontSize: "12px", fontWeight: 700, color: "#4f46e5", textTransform: "uppercase", letterSpacing: "0.08em" }}>Issue workspace</div>
+                    <h3 style={{ margin: "4px 0", fontSize: "20px", color: "#0f172a" }}>{title || "Untitled issue"}</h3>
+                    <p style={{ margin: 0, color: "#64748b", fontSize: "13px" }}>Keep ownership, timing, and follow-up actions in one place.</p>
+                  </div>
+                  <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                    <span style={{ padding: "6px 10px", borderRadius: "999px", background: "#ffffff", color: "#0f172a", fontSize: "12px", fontWeight: 700 }}>
+                      {STATUS_CONFIG[status]?.label || status}
+                    </span>
+                    <span style={{ padding: "6px 10px", borderRadius: "999px", background: "#ffffff", color: "#b45309", fontSize: "12px", fontWeight: 700 }}>
+                      {PRIORITY_CONFIG[priority]?.label || priority}
+                    </span>
+                  </div>
+                </div>
+
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "10px", marginTop: "12px" }}>
+                  <div style={{ background: "#ffffff", borderRadius: "10px", padding: "10px 12px" }}>
+                    <div style={{ fontSize: "11px", fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: "0.06em" }}>Reporter</div>
+                    <div style={{ marginTop: "4px", fontSize: "13px", fontWeight: 700, color: "#0f172a" }}>{user?.name || user?.username || "You"}</div>
+                  </div>
+                  <div style={{ background: "#ffffff", borderRadius: "10px", padding: "10px 12px" }}>
+                    <div style={{ fontSize: "11px", fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: "0.06em" }}>Assignee</div>
+                    <div style={{ marginTop: "4px", fontSize: "13px", fontWeight: 700, color: "#0f172a" }}>{assigneeId ? USER_DIRECTORY[Number(assigneeId)]?.name || assigneeId : "Unassigned"}</div>
+                  </div>
+                  <div style={{ background: "#ffffff", borderRadius: "10px", padding: "10px 12px" }}>
+                    <div style={{ fontSize: "11px", fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: "0.06em" }}>Group</div>
+                    <div style={{ marginTop: "4px", fontSize: "13px", fontWeight: 700, color: "#0f172a" }}>{GROUP_DIRECTORY[Number(groupId)]?.name || "No group"}</div>
+                  </div>
+                  <div style={{ background: "#ffffff", borderRadius: "10px", padding: "10px 12px" }}>
+                    <div style={{ fontSize: "11px", fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: "0.06em" }}>Due</div>
+                    <div style={{ marginTop: "4px", fontSize: "13px", fontWeight: 700, color: "#0f172a" }}>{dueDate ? new Date(dueDate).toLocaleDateString() : "No due date"}</div>
+                  </div>
+                </div>
+              </div>
+
               <div style={{ marginBottom: "18px" }}>
                 <label style={ui.label}>Title</label>
                 <input value={title} onChange={(e) => setTitle(e.target.value)} style={{ ...ui.input, marginTop: "6px", fontSize: "14px", fontWeight: 600 }} />
@@ -1079,12 +1231,22 @@ function MyIssues() {
 
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
                 <div>
-                  <label style={ui.label}>Assignee ID</label>
-                  <input type="number" value={assigneeId} onChange={(e) => setAssigneeId(e.target.value)} style={{ ...ui.input, marginTop: "6px" }} />
+                  <label style={ui.label}>Assignee</label>
+                  <select value={assigneeId} onChange={(e) => setAssigneeId(e.target.value)} style={{ ...ui.input, marginTop: "6px", cursor: "pointer" }}>
+                    <option value="">Unassigned</option>
+                    {Object.entries(USER_DIRECTORY).map(([id, userEntry]) => (
+                      <option key={id} value={id}>{userEntry.name}</option>
+                    ))}
+                  </select>
                 </div>
                 <div>
-                  <label style={ui.label}>Group ID</label>
-                  <input type="number" value={groupId} onChange={(e) => setGroupId(e.target.value)} style={{ ...ui.input, marginTop: "6px" }} />
+                  <label style={ui.label}>Group</label>
+                  <select value={groupId} onChange={(e) => setGroupId(e.target.value)} style={{ ...ui.input, marginTop: "6px", cursor: "pointer" }}>
+                    <option value="">No group</option>
+                    {Object.entries(GROUP_DIRECTORY).map(([id, group]) => (
+                      <option key={id} value={id}>{group.name}</option>
+                    ))}
+                  </select>
                 </div>
                 <div>
                   <label style={ui.label}>Estimated Hours</label>
@@ -1100,54 +1262,6 @@ function MyIssues() {
             <div style={{ padding: "14px 20px", borderTop: "1px solid #e5e7eb", display: "flex", justifyContent: "flex-end", gap: "10px" }}>
               <button onClick={() => setShowDrawer(false)} style={ui.btnSecondary}>Cancel</button>
               <button onClick={handleSaveDrawer} style={ui.btnPrimary}>Save Changes</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* CREATE ISSUE MODAL */}
-      {showCreateModal && (
-        <div
-          style={{ position: "fixed", inset: 0, background: "rgba(15, 23, 42, 0.45)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 9999, padding: "20px" }}
-        >
-          <div style={{ width: "100%", maxWidth: "560px", background: "#ffffff", borderRadius: "12px", boxShadow: "0 20px 40px rgba(0,0,0,0.12)", overflow: "hidden" }}>
-            <div style={{ padding: "16px 20px", borderBottom: "1px solid #e5e7eb", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <h2 style={{ margin: 0, fontSize: "15px", fontWeight: 700, color: "#0f172a" }}>Create New Issue</h2>
-              <button
-                onClick={() => setShowCreateModal(false)}
-                style={{ border: "none", background: "#f1f5f9", borderRadius: "6px", width: "28px", height: "28px", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}
-              >
-                <X size={14} />
-              </button>
-            </div>
-
-            <div style={{ padding: "20px", display: "grid", gridTemplateColumns: "1fr 1fr", gap: "14px" }}>
-              <div style={{ gridColumn: "1 / span 2" }}>
-                <label style={ui.label}>Title *</label>
-                <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Issue summary..." style={{ ...ui.input, marginTop: "6px" }} />
-              </div>
-              <div style={{ gridColumn: "1 / span 2" }}>
-                <label style={ui.label}>Description</label>
-                <textarea rows={4} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Details..." style={{ ...ui.input, marginTop: "6px" }} />
-              </div>
-              <div>
-                <label style={ui.label}>Priority</label>
-                <select value={priority} onChange={(e) => setPriority(e.target.value)} style={{ ...ui.input, marginTop: "6px", cursor: "pointer" }}>
-                  <option value="low">Low</option>
-                  <option value="medium">Medium</option>
-                  <option value="high">High</option>
-                  <option value="critical">Critical</option>
-                </select>
-              </div>
-              <div>
-                <label style={ui.label}>Due Date</label>
-                <input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} style={{ ...ui.input, marginTop: "6px" }} />
-              </div>
-            </div>
-
-            <div style={{ padding: "14px 20px", borderTop: "1px solid #e5e7eb", display: "flex", justifyContent: "flex-end", gap: "10px" }}>
-              <button onClick={() => setShowCreateModal(false)} style={ui.btnSecondary}>Cancel</button>
-              <button onClick={handleSaveCreateModal} style={ui.btnPrimary}>Create Issue</button>
             </div>
           </div>
         </div>

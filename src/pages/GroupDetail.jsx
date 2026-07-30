@@ -9,6 +9,7 @@ import {
   deleteGroup,
 } from "../services/groupService";
 import { getIssues } from "../services/issueService";
+import { getUsers } from "../services/userService";
 
 import EditGroupDialog from "../components/groups/EditGroupDialog";
 import DeleteGroupDialog from "../components/groups/DeleteGroupDialog";
@@ -43,6 +44,7 @@ function GroupDetail() {
 
   const [group, setGroup] = useState(null);
   const [members, setMembers] = useState([]);
+  const [usersById, setUsersById] = useState({});
 
   const [loading, setLoading] = useState(true);
   const [membersLoading, setMembersLoading] = useState(true);
@@ -85,6 +87,19 @@ function GroupDetail() {
     }
   }, [id]);
 
+  const loadUsers = useCallback(async () => {
+    try {
+      const res = await getUsers();
+      const map = {};
+      (res.data || []).forEach((user) => {
+        map[user.id] = user;
+      });
+      setUsersById(map);
+    } catch (err) {
+      console.error(err);
+    }
+  }, []);
+
   // Pulls just the `total` from each filtered query (size: 1 keeps the
   // payload tiny) rather than downloading every issue to count client-side.
   const loadIssueStats = useCallback(async () => {
@@ -114,7 +129,8 @@ function GroupDetail() {
     loadGroup();
     loadMembers();
     loadIssueStats();
-  }, [loadGroup, loadMembers, loadIssueStats]);
+    loadUsers();
+  }, [loadGroup, loadMembers, loadIssueStats, loadUsers]);
 
   async function handleAddMember() {
     const userId = Number(newUserId);
@@ -180,6 +196,19 @@ function GroupDetail() {
     );
   }
 
+  function getMemberDisplay(userId) {
+    const user = usersById[userId];
+    if (!user) return { name: `User #${userId}`, initials: "U" };
+    const name = user.name || user.full_name || user.username || `User #${userId}`;
+    const initials = name
+      .split(" ")
+      .map((part) => part[0])
+      .join("")
+      .slice(0, 2)
+      .toUpperCase();
+    return { name, initials };
+  }
+
   return (
     <div>
       <button
@@ -196,6 +225,40 @@ function GroupDetail() {
       >
         &larr; Back to Groups
       </button>
+
+      <div style={{ display: "grid", gap: "12px", marginBottom: "16px" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "12px" }}>
+          <div style={{ background: "#ffffff", borderRadius: "14px", padding: "14px 16px", border: "1px solid #e5e7eb" }}>
+            <div style={{ fontSize: "12px", fontWeight: 700, color: "#4f46e5", textTransform: "uppercase", letterSpacing: "0.08em" }}>Total issues</div>
+            <div style={{ fontSize: "22px", fontWeight: 800, color: "#0f172a", marginTop: "6px" }}>{issueStats.total}</div>
+          </div>
+          <div style={{ background: "#ffffff", borderRadius: "14px", padding: "14px 16px", border: "1px solid #e5e7eb" }}>
+            <div style={{ fontSize: "12px", fontWeight: 700, color: "#dc2626", textTransform: "uppercase", letterSpacing: "0.08em" }}>Critical</div>
+            <div style={{ fontSize: "22px", fontWeight: 800, color: "#0f172a", marginTop: "6px" }}>{issueStats.byPriority?.critical || 0}</div>
+          </div>
+          <div style={{ background: "#ffffff", borderRadius: "14px", padding: "14px 16px", border: "1px solid #e5e7eb" }}>
+            <div style={{ fontSize: "12px", fontWeight: 700, color: "#0f766e", textTransform: "uppercase", letterSpacing: "0.08em" }}>Members</div>
+            <div style={{ fontSize: "22px", fontWeight: 800, color: "#0f172a", marginTop: "6px" }}>{members.length}</div>
+          </div>
+        </div>
+
+        <div style={{ background: "#ffffff", borderRadius: "14px", padding: "14px 16px", border: "1px solid #e5e7eb" }}>
+          <div style={{ fontSize: "12px", fontWeight: 700, color: "#4f46e5", textTransform: "uppercase", letterSpacing: "0.08em" }}>Priority mix</div>
+          <div style={{ marginTop: "10px", display: "flex", flexDirection: "column", gap: "8px" }}>
+            {PRIORITY_ORDER.map((priority) => (
+              <div key={priority}>
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px", color: "#475569", marginBottom: "4px" }}>
+                  <span>{PRIORITY_LABELS[priority]}</span>
+                  <strong>{issueStats.byPriority?.[priority] || 0}</strong>
+                </div>
+                <div style={{ height: "6px", borderRadius: "999px", background: "#e5e7eb", overflow: "hidden" }}>
+                  <div style={{ height: "100%", width: `${Math.max(8, ((issueStats.byPriority?.[priority] || 0) / Math.max(issueStats.total || 1, 1)) * 100)}%`, background: "linear-gradient(90deg, #2563eb, #4f46e5)", borderRadius: "999px" }} />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
 
       <div
         style={{
@@ -376,7 +439,7 @@ function GroupDetail() {
         <table style={{ width: "100%", borderCollapse: "collapse" }}>
           <thead>
             <tr style={{ background: "#f8fafc" }}>
-              <th style={th}>User ID</th>
+              <th style={th}>Member</th>
               <th style={th}>Actions</th>
             </tr>
           </thead>
@@ -396,27 +459,52 @@ function GroupDetail() {
               </tr>
             )}
             {!membersLoading &&
-              members.map((m) => (
-                <tr key={m.id} style={{ borderTop: "1px solid #eee" }}>
-                  <td style={td}>User #{m.user_id}</td>
-                  
-                  <td style={td}>
-                    <button
-                      onClick={() => handleRemoveMember(m.user_id)}
-                      style={{
-                        border: "none",
-                        background: "#dc2626",
-                        color: "#fff",
-                        padding: "6px 12px",
-                        borderRadius: 4,
-                        cursor: "pointer",
-                      }}
-                    >
-                      Remove
-                    </button>
-                  </td>
-                </tr>
-              ))}
+              members.map((m) => {
+                const memberInfo = getMemberDisplay(m.user_id);
+                return (
+                  <tr key={m.id} style={{ borderTop: "1px solid #eee" }}>
+                    <td style={td}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                        <div
+                          style={{
+                            width: 34,
+                            height: 34,
+                            borderRadius: "50%",
+                            background: "#dbeafe",
+                            color: "#1d4ed8",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            fontWeight: 700,
+                          }}
+                        >
+                          {memberInfo.initials}
+                        </div>
+                        <div>
+                          <div style={{ fontWeight: 600, color: "#111827" }}>{memberInfo.name}</div>
+                          <div style={{ fontSize: 12, color: "#6b7280" }}>User #{m.user_id}</div>
+                        </div>
+                      </div>
+                    </td>
+
+                    <td style={td}>
+                      <button
+                        onClick={() => handleRemoveMember(m.user_id)}
+                        style={{
+                          border: "none",
+                          background: "#dc2626",
+                          color: "#fff",
+                          padding: "6px 12px",
+                          borderRadius: 4,
+                          cursor: "pointer",
+                        }}
+                      >
+                        Remove
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
           </tbody>
         </table>
       </div>
