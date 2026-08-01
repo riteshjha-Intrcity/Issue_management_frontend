@@ -19,7 +19,7 @@ import {
   uploadAttachment,
   deleteAttachment,
 } from "../../services/attachmentService";
-import { useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import {
   IconArrowLeft,
   IconPencil,
@@ -148,8 +148,8 @@ function Tag({ text, color }) {
   );
 }
 function IssueDetail({ user, users = [], onBack, groupName }) {
+  const navigate = useNavigate();
   const { id: issueId } = useParams();
-    console.log("IssueDetail issueId:", issueId);
   const [issue, setIssue] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -355,7 +355,7 @@ function IssueDetail({ user, users = [], onBack, groupName }) {
     return (
       <div className="issue-detail-page">
         <div className="issue-detail-header">
-          <button className="back-btn" onClick={onBack}>
+          <button className="back-btn" onClick={onBack || (() => navigate(-1))}>
             <IconArrowLeft /> Back to tickets
           </button>
         </div>
@@ -377,7 +377,7 @@ function IssueDetail({ user, users = [], onBack, groupName }) {
   return (
     <div className="issue-detail-page">
       <div className="issue-detail-header">
-        <button className="back-btn" onClick={onBack}>
+        <button className="back-btn" onClick={onBack || (() => navigate(-1))}>
           <IconArrowLeft /> Back to tickets
         </button>
         <div className="issues-breadcrumb detail-breadcrumb">

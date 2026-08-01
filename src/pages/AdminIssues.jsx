@@ -4,8 +4,6 @@ import { getGroups } from "../services/groupService";
 import { getUsers } from "../services/userService";
 import { useNavigate } from "react-router-dom";
 import "../components/admin/adminIssues.css";
-import StatusDonutChart from "../components/admin/StatusDonutChart";
-import InsightChart from "../components/shared/InsightChart";
 
 // ============================================================
 // Metadata
@@ -185,69 +183,6 @@ function GroupsListView({ onSelectGroup, onSelectIndividual, onSelectAllIssues, 
         </div>
       </div>
 
-      <div className="admin-hero">
-        <div className="admin-hero-card primary">
-          <span className="hero-badge">Admin command center</span>
-          <h2>Monitor delivery health with a sharper, more executive view.</h2>
-          <p>Spot risks, highlight urgency, and keep every team aligned from one premium workspace.</p>
-          <div className="hero-pills">
-            <span className="hero-pill">Live issue health</span>
-            <span className="hero-pill">Critical queue</span>
-            <span className="hero-pill">Cross-team visibility</span>
-          </div>
-        </div>
-
-        <div className="admin-hero-card secondary">
-          <div className="hero-mini-grid">
-            <div className="hero-mini-tile">
-              <span className="hero-mini-label">Critical</span>
-              <strong>{systemStats.critical || 0}</strong>
-            </div>
-            <div className="hero-mini-tile">
-              <span className="hero-mini-label">Open</span>
-              <strong>{systemStats.open || 0}</strong>
-            </div>
-            <div className="hero-mini-tile">
-              <span className="hero-mini-label">Resolved</span>
-              <strong>{systemStats.resolved || 0}</strong>
-            </div>
-            <div className="hero-mini-tile">
-              <span className="hero-mini-label">Teams</span>
-              <strong>{Object.keys(groupStats).length}</strong>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="overview-panel">
-        <StatusDonutChart
-          segments={[
-            { label: "Open", value: systemStats.open || 0, color: "#1f6fd6" },
-            { label: "In Progress", value: systemStats.in_progress || 0, color: "#b7791f" },
-            { label: "Resolved", value: systemStats.resolved || 0, color: "#2f7ddb" },
-            { label: "Closed", value: systemStats.closed || 0, color: "#6b7280" },
-          ]}
-        />
-        <div className="overview-kpis">
-          <div className="kpi-tile">
-            <span className="kpi-value">{systemStats.total || 0}</span>
-            <span className="kpi-label">Total issues</span>
-          </div>
-          <div className="kpi-tile kpi-critical">
-            <span className="kpi-value">{systemStats.critical || 0}</span>
-            <span className="kpi-label">Critical</span>
-          </div>
-          <div className="kpi-tile">
-            <span className="kpi-value">{systemStats.individual || 0}</span>
-            <span className="kpi-label">Individual</span>
-          </div>
-          <div className="kpi-tile">
-            <span className="kpi-value">{Object.keys(groupStats).length}</span>
-            <span className="kpi-label">Groups</span>
-          </div>
-        </div>
-      </div>
-
       <div className="toolbar-search-bar">
         <IconSearch className="toolbar-search-icon" />
         <input
@@ -258,25 +193,6 @@ function GroupsListView({ onSelectGroup, onSelectIndividual, onSelectAllIssues, 
         />
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", margin: "16px 0" }}>
-        <InsightChart
-          title="Delivery health"
-          data={[
-            { label: "Open", value: systemStats.open || 0, color: "#2563eb" },
-            { label: "In progress", value: systemStats.in_progress || 0, color: "#f59e0b" },
-            { label: "Resolved", value: systemStats.resolved || 0, color: "#16a34a" },
-            { label: "Closed", value: systemStats.closed || 0, color: "#64748b" },
-          ]}
-        />
-        <div style={{ background: "#ffffff", borderRadius: "14px", padding: "14px 16px", border: "1px solid #e5e7eb" }}>
-          <div style={{ fontSize: "12px", fontWeight: 700, color: "#0f766e", textTransform: "uppercase", letterSpacing: "0.08em" }}>Executive summary</div>
-          <div style={{ marginTop: "8px", display: "flex", flexDirection: "column", gap: "8px" }}>
-            <div style={{ padding: "8px 10px", borderRadius: "10px", background: "#f8fafc" }}>Teams under pressure: {Object.keys(groupStats).length}</div>
-            <div style={{ padding: "8px 10px", borderRadius: "10px", background: "#f8fafc" }}>Critical issues needing attention: {systemStats.critical || 0}</div>
-            <div style={{ padding: "8px 10px", borderRadius: "10px", background: "#f8fafc" }}>Ungrouped tickets: {systemStats.individual || 0}</div>
-          </div>
-        </div>
-      </div>
 
       {loading && (
         <div className="table-loading" style={{ padding: "100px 60px" }}>

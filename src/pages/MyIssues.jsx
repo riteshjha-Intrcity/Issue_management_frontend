@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, useCallback } from "react";
-import { Search, Plus, X, ChevronDown, Trash2, MoreVertical, Calendar } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { Search, Plus, ChevronDown, Trash2, MoreVertical, Calendar } from "lucide-react";
 import {
   getIssues,
   createIssue,
@@ -9,7 +10,6 @@ import {
 import { useAuth } from "../context/AuthContext";
 import CreateIssuePage from "../components/issue-detail/CreateIssuePage";
 import { uploadAttachment } from "../services/attachmentService";
-import InsightChart from "../components/shared/InsightChart";
 
 const MOCK_INITIAL_ISSUES = [
   {
@@ -209,7 +209,6 @@ function DueDateBadge({ dueDate }) {
 }
 
 function StatusPill({ status, onChange }) {
-  const [open, setOpen] = useState(false);
   const config = STATUS_CONFIG[status?.toLowerCase()] || {
     label: status || "Unknown",
     bg: "#f8fafc",
@@ -218,81 +217,37 @@ function StatusPill({ status, onChange }) {
   };
 
   return (
-    <div style={{ position: "relative", display: "inline-block" }}>
-      <button
-        onClick={(e) => {
-          e.stopPropagation();
-          setOpen((o) => !o);
-        }}
-        style={{
-          display: "inline-flex",
-          alignItems: "center",
-          gap: "6px",
-          padding: "3px 9px",
-          borderRadius: "5px",
-          background: config.bg,
-          color: config.color,
-          border: `1px solid ${config.border}`,
-          fontWeight: 600,
-          fontSize: "12px",
-          cursor: "pointer",
-        }}
-      >
-        <span style={{ width: 6, height: 6, borderRadius: "50%", background: config.color, flexShrink: 0 }} />
-        {config.label}
-        <ChevronDown size={11} strokeWidth={2.5} style={{ opacity: 0.6 }} />
-      </button>
-
-      {open && (
-        <div
-          onClick={(e) => e.stopPropagation()}
-          style={{
-            position: "absolute",
-            top: "110%",
-            right: 0,
-            background: "#ffffff",
-            borderRadius: "8px",
-            border: "1px solid #e5e7eb",
-            boxShadow: "0 8px 20px rgba(15, 23, 42, 0.08)",
-            zIndex: 1000,
-            padding: "4px",
-            minWidth: "140px",
-          }}
-        >
-          {Object.keys(STATUS_CONFIG).map((key) => {
-            const conf = STATUS_CONFIG[key];
-            return (
-              <button
-                key={key}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onChange(key);
-                  setOpen(false);
-                }}
-                style={{
-                  width: "100%",
-                  textAlign: "left",
-                  background: status === key ? "#f1f5f9" : "transparent",
-                  border: "none",
-                  padding: "6px 8px",
-                  borderRadius: "5px",
-                  fontSize: "12px",
-                  fontWeight: 500,
-                  color: conf.color,
-                  cursor: "pointer",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "6px",
-                }}
-              >
-                <span style={{ width: 6, height: 6, borderRadius: "50%", background: conf.color, flexShrink: 0 }} />
-                {conf.label}
-              </button>
-            );
-          })}
-        </div>
-      )}
-    </div>
+    <select
+      value={status || "open"}
+      onClick={(e) => e.stopPropagation()}
+      onChange={(e) => {
+        e.stopPropagation();
+        onChange(e.target.value);
+      }}
+      style={{
+        display: "inline-flex",
+        alignItems: "center",
+        gap: "6px",
+        padding: "4px 10px",
+        borderRadius: "999px",
+        background: config.bg,
+        color: config.color,
+        border: `1px solid ${config.border}`,
+        fontWeight: 600,
+        fontSize: "12px",
+        cursor: "pointer",
+        appearance: "none",
+        WebkitAppearance: "none",
+        MozAppearance: "none",
+        minWidth: "120px",
+      }}
+    >
+      {Object.entries(STATUS_CONFIG).map(([key, conf]) => (
+        <option key={key} value={key} style={{ color: "#0f172a" }}>
+          {conf.label}
+        </option>
+      ))}
+    </select>
   );
 }
 
@@ -339,21 +294,9 @@ function MyIssues() {
   const [priorityFilter, setPriorityFilter] = useState("");
   const [viewMode, setViewMode] = useState("table"); // table = "List View", kanban = "Kanban View"
 
-  const [selectedIds, setSelectedIds] = useState([]);
   const [openMenuId, setOpenMenuId] = useState(null);
-
-  const [showDrawer, setShowDrawer] = useState(false);
   const [view, setView] = useState("list"); // "list" | "create"
-  const [editingId, setEditingId] = useState(null);
-
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [priority, setPriority] = useState("medium");
-  const [status, setStatus] = useState("open");
-  const [assigneeId, setAssigneeId] = useState("");
-  const [groupId, setGroupId] = useState("");
-  const [estimatedHours, setEstimatedHours] = useState("");
-  const [dueDate, setDueDate] = useState("");
+  const navigate = useNavigate();
 
   const buildParams = useCallback(() => {
     const params = { page, size };
@@ -373,8 +316,8 @@ function MyIssues() {
       if (search.trim()) {
         filtered = filtered.filter((i) => i.title.toLowerCase().includes(search.toLowerCase()));
       }
-      if (statusFilter) filtered = filtered.filter((i) => i.status === statusFilter);
-      if (priorityFilter) filtered = filtered.filter((i) => i.priority === priorityFilter);
+      if (statusFilter) filtered = filtered.filter((i) => String(i.status || "").toLowerCase() === statusFilter.toLowerCase());
+      if (priorityFilter) filtered = filtered.filter((i) => String(i.priority || "").toLowerCase() === priorityFilter.toLowerCase());
       if (user?.id) {
         const field = activeTab === "assigned" ? "assignee_id" : "reporter_id";
         filtered = filtered.filter((i) => String(i[field]) === String(user.id));
@@ -404,7 +347,6 @@ function MyIssues() {
             setIssues(filtered);
             setTotal(filtered.length);
           }
-          setSelectedIds([]);
         }
       } catch (err) {
         if (!ignore) {
@@ -440,7 +382,6 @@ function MyIssues() {
         setIssues(filtered);
         setTotal(filtered.length);
       }
-      setSelectedIds([]);
     } catch (err) {
       console.warn("Error reloading issues:", err.message);
       const filtered = applyLocalFilters(MOCK_INITIAL_ISSUES);
@@ -470,60 +411,6 @@ function MyIssues() {
     }
   }
 
-  // Overview stats — right sidebar
-  const overview = useMemo(() => {
-    const activeCount = tabOnlyIssues.filter((i) => ["open", "in_progress", "reopened"].includes(i.status)).length;
-    const highPriorityCount = tabOnlyIssues.filter((i) => ["critical", "high"].includes(i.priority)).length;
-    const overdueCount = tabOnlyIssues.filter((i) => {
-      if (!i.due_date || ["resolved", "closed"].includes(i.status)) return false;
-      return getDueDateInfo(i.due_date).days < 0;
-    }).length;
-    const resolvedCount = tabOnlyIssues.filter((i) => ["resolved", "closed"].includes(i.status)).length;
-    return { activeCount, highPriorityCount, overdueCount, resolvedCount };
-  }, [tabOnlyIssues]);
-
-  // Upcoming deadlines — next 3 issues with a future due date, soonest first
-  const upcomingDeadlines = useMemo(() => {
-    return tabOnlyIssues
-      .filter((i) => i.due_date && !["resolved", "closed"].includes(i.status) && getDueDateInfo(i.due_date).days >= 0)
-      .sort((a, b) => new Date(a.due_date) - new Date(b.due_date))
-      .slice(0, 3);
-  }, [tabOnlyIssues]);
-
-  // Recent activity — most recently created issues in this tab, as a simple feed
-  // (a full cross-issue activity feed would need a system-wide activity endpoint,
-  // which isn't built yet — this approximates it from what's already loaded)
-  const recentActivity = useMemo(() => {
-    return [...tabOnlyIssues]
-      .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))
-      .slice(0, 3);
-  }, [tabOnlyIssues]);
-
-  const alertItems = useMemo(() => {
-    return tabOnlyIssues
-      .filter((issue) => ["critical", "high"].includes(issue.priority) || (issue.due_date && getDueDateInfo(issue.due_date).days <= 2))
-      .slice(0, 4)
-      .map((issue) => ({
-        id: issue.id,
-        title: issue.title,
-        type: ["critical", "high"].includes(issue.priority) ? "Urgent" : "Due soon",
-        color: ["critical", "high"].includes(issue.priority) ? "#dc2626" : "#b45309",
-      }));
-  }, [tabOnlyIssues]);
-
-  const chartData = useMemo(() => {
-    const counts = { open: 0, in_progress: 0, resolved: 0, closed: 0 };
-    tabOnlyIssues.forEach((issue) => {
-      counts[issue.status] = (counts[issue.status] || 0) + 1;
-    });
-    return [
-      { label: "Open", value: counts.open || 0, color: "#2563eb" },
-      { label: "In progress", value: counts.in_progress || 0, color: "#f59e0b" },
-      { label: "Resolved", value: counts.resolved || 0, color: "#16a34a" },
-      { label: "Closed", value: counts.closed || 0, color: "#64748b" },
-    ];
-  }, [tabOnlyIssues]);
-
   const kanbanColumns = useMemo(() => {
     return {
       todo: {
@@ -545,77 +432,8 @@ function MyIssues() {
     };
   }, [tabIssues]);
 
-  function resetForm() {
-    setEditingId(null);
-    setTitle("");
-    setDescription("");
-    setPriority("medium");
-    setStatus("open");
-    setAssigneeId("");
-    setGroupId("");
-    setEstimatedHours("");
-    setDueDate("");
-  }
-
   function openCreateModal() {
-    resetForm();
     setView("create");
-  }
-
-  function openDrawer(issue) {
-    setEditingId(issue.id);
-    setTitle(issue.title || "");
-    setDescription(issue.description || "");
-    setPriority(issue.priority || "medium");
-    setStatus(issue.status || "open");
-    setAssigneeId(issue.assignee_id ? String(issue.assignee_id) : "");
-    setGroupId(issue.group_id ? String(issue.group_id) : "");
-    setEstimatedHours(issue.estimated_hours ? String(issue.estimated_hours) : "");
-    setDueDate(issue.due_date ? issue.due_date.substring(0, 10) : "");
-    setShowDrawer(true);
-  }
-
-  async function handleSaveDrawer() {
-    if (!title.trim()) {
-      alert("Please enter a title for the issue.");
-      return;
-    }
-    if (!editingId) return;
-
-    try {
-      await updateIssue(editingId, {
-        title,
-        description,
-        assignee_id: assigneeId ? Number(assigneeId) : null,
-        group_id: groupId ? Number(groupId) : null,
-        priority,
-        status,
-        due_date: dueDate || null,
-        estimated_hours: estimatedHours ? Number(estimatedHours) : null,
-      });
-      setShowDrawer(false);
-      loadIssues();
-    } catch (err) {
-      console.warn("Error saving issue:", err.message);
-      setIssues((prev) =>
-        prev.map((i) =>
-          i.id === editingId
-            ? {
-                ...i,
-                title,
-                description,
-                priority,
-                status,
-                assignee_id: assigneeId ? Number(assigneeId) : undefined,
-                group_id: groupId ? Number(groupId) : undefined,
-                estimated_hours: estimatedHours ? Number(estimatedHours) : undefined,
-                due_date: dueDate || undefined,
-              }
-            : i
-        )
-      );
-      setShowDrawer(false);
-    }
   }
 
   async function handleIssueCreated(newIssue, pendingFiles) {
@@ -643,7 +461,6 @@ function MyIssues() {
       console.warn("Error deleting issue:", err.message);
       setIssues((prev) => prev.filter((i) => i.id !== id));
       setTotal((t) => Math.max(0, t - 1));
-      if (showDrawer && editingId === id) setShowDrawer(false);
     }
     setOpenMenuId(null);
   }
@@ -699,85 +516,9 @@ function MyIssues() {
           </button>
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "12px" }}>
-          <div style={{ ...ui.card, padding: "14px 16px", background: "#ffffff" }}>
-            <div style={{ fontSize: "12px", fontWeight: 700, color: "#4f46e5", textTransform: "uppercase", letterSpacing: "0.08em" }}>Active work</div>
-            <div style={{ fontSize: "22px", fontWeight: 800, color: "#0f172a", marginTop: "6px" }}>{overview.activeCount}</div>
-          </div>
-          <div style={{ ...ui.card, padding: "14px 16px", background: "#ffffff" }}>
-            <div style={{ fontSize: "12px", fontWeight: 700, color: "#dc2626", textTransform: "uppercase", letterSpacing: "0.08em" }}>Urgent</div>
-            <div style={{ fontSize: "22px", fontWeight: 800, color: "#0f172a", marginTop: "6px" }}>{overview.highPriorityCount}</div>
-          </div>
-          <div style={{ ...ui.card, padding: "14px 16px", background: "#ffffff" }}>
-            <div style={{ fontSize: "12px", fontWeight: 700, color: "#b45309", textTransform: "uppercase", letterSpacing: "0.08em" }}>Overdue</div>
-            <div style={{ fontSize: "22px", fontWeight: 800, color: "#0f172a", marginTop: "6px" }}>{overview.overdueCount}</div>
-          </div>
-          <div style={{ ...ui.card, padding: "14px 16px", background: "#ffffff" }}>
-            <div style={{ fontSize: "12px", fontWeight: 700, color: "#15803d", textTransform: "uppercase", letterSpacing: "0.08em" }}>Resolved</div>
-            <div style={{ fontSize: "22px", fontWeight: 800, color: "#0f172a", marginTop: "6px" }}>{overview.resolvedCount}</div>
-          </div>
-        </div>
-
-        <div style={{ display: "grid", gridTemplateColumns: "1.15fr 0.85fr", gap: "12px", marginTop: "12px" }}>
-          <div style={{ ...ui.card, padding: "14px 16px", background: "#ffffff" }}>
-            <div style={{ fontSize: "12px", fontWeight: 700, color: "#4f46e5", textTransform: "uppercase", letterSpacing: "0.08em" }}>Today’s focus</div>
-            <div style={{ marginTop: "8px", display: "flex", flexDirection: "column", gap: "8px" }}>
-              {upcomingDeadlines.length === 0 ? (
-                <div style={{ fontSize: "13px", color: "#64748b" }}>No urgent deadlines are on the horizon.</div>
-              ) : (
-                upcomingDeadlines.map((issue) => (
-                  <div key={issue.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px", padding: "8px 10px", borderRadius: "10px", background: "#f8fbff" }}>
-                    <div>
-                      <div style={{ fontSize: "13px", fontWeight: 700, color: "#0f172a" }}>{issue.title}</div>
-                      <div style={{ fontSize: "12px", color: "#64748b" }}>{issue.due_date ? new Date(issue.due_date).toLocaleDateString() : "No due date"}</div>
-                    </div>
-                    <span style={{ fontSize: "12px", fontWeight: 700, color: "#b45309" }}>{issue.priority?.toUpperCase()}</span>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-          <div style={{ ...ui.card, padding: "14px 16px", background: "#ffffff" }}>
-            <div style={{ fontSize: "12px", fontWeight: 700, color: "#0f766e", textTransform: "uppercase", letterSpacing: "0.08em" }}>Latest activity</div>
-            <div style={{ marginTop: "8px", display: "flex", flexDirection: "column", gap: "8px" }}>
-              {recentActivity.length === 0 ? (
-                <div style={{ fontSize: "13px", color: "#64748b" }}>No recent activity in this view.</div>
-              ) : (
-                recentActivity.map((issue) => (
-                  <div key={issue.id} style={{ padding: "8px 10px", borderRadius: "10px", background: "#f8fafc" }}>
-                    <div style={{ fontSize: "13px", fontWeight: 700, color: "#0f172a" }}>{issue.title}</div>
-                    <div style={{ fontSize: "12px", color: "#64748b", marginTop: "2px" }}>{getRelativeTime(issue.created_at)}</div>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-        </div>
-
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginTop: "12px" }}>
-          <InsightChart title="Status mix" data={chartData} />
-          <div style={{ ...ui.card, padding: "14px 16px", background: "#ffffff" }}>
-            <div style={{ fontSize: "12px", fontWeight: 700, color: "#dc2626", textTransform: "uppercase", letterSpacing: "0.08em" }}>Live alerts</div>
-            <div style={{ marginTop: "8px", display: "flex", flexDirection: "column", gap: "8px" }}>
-              {alertItems.length === 0 ? (
-                <div style={{ fontSize: "13px", color: "#64748b" }}>No active alerts. You are in a good spot.</div>
-              ) : (
-                alertItems.map((item) => (
-                  <div key={item.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 10px", borderRadius: "10px", background: "#fef2f2" }}>
-                    <div>
-                      <div style={{ fontSize: "13px", fontWeight: 700, color: "#0f172a" }}>{item.title}</div>
-                      <div style={{ fontSize: "12px", color: "#64748b" }}>{item.type}</div>
-                    </div>
-                    <span style={{ color: item.color, fontSize: "12px", fontWeight: 700 }}>{item.type}</span>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-        </div>
       </div>
 
-      <div style={{ display: "flex", gap: "20px", alignItems: "flex-start", flexWrap: "wrap" }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
         {/* MAIN COLUMN */}
         <div style={{ flex: 1, minWidth: 0 }}>
           {/* ASSIGNED / REPORTED TABS */}
@@ -789,7 +530,6 @@ function MyIssues() {
                   key={tab.id}
                   onClick={() => {
                     setActiveTab(tab.id);
-                    setSelectedIds([]);
                     setPage(1);
                   }}
                   style={{
@@ -863,11 +603,9 @@ function MyIssues() {
             </div>
             <select value={statusFilter} onChange={(e) => { setPage(1); setStatusFilter(e.target.value); }} style={{ ...ui.input, width: "auto", cursor: "pointer" }}>
               <option value="">All Status</option>
-              <option value="open">Open</option>
-              <option value="in_progress">In Progress</option>
-              <option value="resolved">Resolved</option>
-              <option value="closed">Closed</option>
-              <option value="reopened">Reopened</option>
+              {Object.entries(STATUS_CONFIG).map(([key, config]) => (
+                <option key={key} value={key}>{config.label}</option>
+              ))}
             </select>
             <select value={priorityFilter} onChange={(e) => { setPage(1); setPriorityFilter(e.target.value); }} style={{ ...ui.input, width: "auto", cursor: "pointer" }}>
               <option value="">All Priorities</option>
@@ -912,19 +650,7 @@ function MyIssues() {
                 return (
                   <div
                     key={issue.id}
-                    style={{
-                      ...ui.card,
-                      borderLeft: `4px solid ${pConf.accent}`,
-                      padding: "16px 18px",
-                      cursor: "default",
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      gap: "16px",
-                      flexWrap: "wrap",
-                      background: "linear-gradient(145deg, #ffffff 0%, #f8fbff 100%)",
-                      transition: "transform 180ms ease, box-shadow 180ms ease",
-                    }}
+                    onClick={() => navigate(`/dashboard/issues/${issue.id}`)}
                     onMouseEnter={(e) => {
                       e.currentTarget.style.transform = "translateY(-2px)";
                       e.currentTarget.style.boxShadow = "0 20px 45px rgba(15, 23, 42, 0.12)";
@@ -1023,7 +749,7 @@ function MyIssues() {
                           return (
                             <div
                               key={item.id}
-                              onClick={() => openDrawer(item)}
+                              onClick={() => navigate(`/dashboard/issues/${item.id}`)}
                               style={{ ...ui.card, borderLeft: `3px solid ${pConf.accent}`, padding: "10px 12px", cursor: "pointer" }}
                             >
                               <h4 style={{ margin: "0 0 8px", fontSize: "13px", fontWeight: 600, color: "#0f172a" }}>{item.title}</h4>
@@ -1055,217 +781,7 @@ function MyIssues() {
           </div>
         </div>
 
-        {/* RIGHT SIDEBAR */}
-        <div style={{ width: "300px", flexShrink: 0, display: "flex", flexDirection: "column", gap: "16px", position: "sticky", top: "20px" }}>
-          {/* OVERVIEW */}
-          <div style={{ ...ui.card, padding: "16px", background: "linear-gradient(135deg, #ffffff 0%, #f8fbff 100%)" }}>
-            <h3 style={{ margin: "0 0 12px", fontSize: "15px", fontWeight: 700, color: "#0f172a" }}>Overview</h3>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
-              <div style={{ background: "#f8fafc", borderRadius: "8px", padding: "12px" }}>
-                <div style={{ fontSize: "20px", fontWeight: 700, color: "#2563eb" }}>{overview.activeCount}</div>
-                <div style={{ fontSize: "11px", color: "#64748b", marginTop: "2px" }}>Active</div>
-              </div>
-              <div style={{ background: "#f8fafc", borderRadius: "8px", padding: "12px" }}>
-                <div style={{ fontSize: "20px", fontWeight: 700, color: "#b91c1c" }}>{overview.highPriorityCount}</div>
-                <div style={{ fontSize: "11px", color: "#64748b", marginTop: "2px" }}>High Priority</div>
-              </div>
-              <div style={{ background: "#f8fafc", borderRadius: "8px", padding: "12px" }}>
-                <div style={{ fontSize: "20px", fontWeight: 700, color: "#b45309" }}>{overview.overdueCount}</div>
-                <div style={{ fontSize: "11px", color: "#64748b", marginTop: "2px" }}>Overdue</div>
-              </div>
-              <div style={{ background: "#f8fafc", borderRadius: "8px", padding: "12px" }}>
-                <div style={{ fontSize: "20px", fontWeight: 700, color: "#15803d" }}>{overview.resolvedCount}</div>
-                <div style={{ fontSize: "11px", color: "#64748b", marginTop: "2px" }}>Resolved</div>
-              </div>
-            </div>
-          </div>
-
-          {/* UPCOMING DEADLINES */}
-          <div style={{ ...ui.card, padding: "16px", background: "linear-gradient(135deg, #ffffff 0%, #f8fbff 100%)" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px" }}>
-              <h3 style={{ margin: 0, fontSize: "15px", fontWeight: 700, color: "#0f172a" }}>Upcoming Deadlines</h3>
-            </div>
-            {upcomingDeadlines.length === 0 ? (
-              <p style={{ margin: 0, fontSize: "12.5px", color: "#94a3b8" }}>Nothing due soon.</p>
-            ) : (
-              <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                {upcomingDeadlines.map((issue) => {
-                  const info = getDueDateInfo(issue.due_date);
-                  return (
-                    <div key={issue.id} onClick={() => openDrawer(issue)} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", cursor: "pointer" }}>
-                      <span style={{ fontSize: "13px", fontWeight: 600, color: "#0f172a" }}>{issue.title}</span>
-                      <span style={{ fontSize: "12px", fontWeight: 600, color: info.color, whiteSpace: "nowrap", marginLeft: "8px" }}>{info.label}</span>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          {/* RECENT ACTIVITY */}
-          <div style={{ ...ui.card, padding: "16px", background: "linear-gradient(135deg, #ffffff 0%, #f8fbff 100%)" }}>
-            <h3 style={{ margin: "0 0 10px", fontSize: "15px", fontWeight: 700, color: "#0f172a" }}>Recent Activity</h3>
-            {recentActivity.length === 0 ? (
-              <p style={{ margin: 0, fontSize: "12.5px", color: "#94a3b8" }}>No recent activity.</p>
-            ) : (
-              <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-                {recentActivity.map((issue) => (
-                  <div key={issue.id} style={{ display: "flex", gap: "10px" }}>
-                    <UserAvatar id={issue.reporter_id} size={26} />
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: "12.5px", color: "#475569" }}>
-                        <strong style={{ color: "#0f172a" }}>{USER_DIRECTORY[issue.reporter_id]?.name || "Someone"}</strong> reported issue
-                      </div>
-                      <div style={{ fontSize: "13px", fontWeight: 600, color: "#0f172a" }}>{issue.title}</div>
-                      <div style={{ fontSize: "11px", color: "#94a3b8", marginTop: "2px" }}>{getRelativeTime(issue.created_at)}</div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
       </div>
-
-      {/* ISSUE DRAWER */}
-      {showDrawer && (
-        <div
-          style={{ position: "fixed", inset: 0, background: "rgba(15, 23, 42, 0.35)", zIndex: 9999, display: "flex", justifyContent: "flex-end" }}
-          onClick={() => setShowDrawer(false)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{ width: "100%", maxWidth: "500px", height: "100vh", background: "#ffffff", boxShadow: "-8px 0 24px rgba(0,0,0,0.1)", display: "flex", flexDirection: "column" }}
-          >
-            <div style={{ padding: "16px 20px", borderBottom: "1px solid #e5e7eb", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <span style={{ fontSize: "13px", fontWeight: 700, color: "#64748b" }}>Issue #{editingId}</span>
-              <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-                <button onClick={(e) => editingId && handleDelete(editingId, e)} style={ui.btnDanger}>
-                  <Trash2 size={12} />
-                  Delete
-                </button>
-                <button
-                  onClick={() => setShowDrawer(false)}
-                  style={{ border: "none", background: "#f1f5f9", borderRadius: "6px", width: "28px", height: "28px", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}
-                >
-                  <X size={14} />
-                </button>
-              </div>
-            </div>
-
-            <div style={{ flex: 1, padding: "20px", overflowY: "auto", background: "#f8fafc" }}>
-              <div style={{ ...ui.card, padding: "16px", background: "linear-gradient(135deg, #eff6ff 0%, #f8fbff 100%)", marginBottom: "16px" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "12px", flexWrap: "wrap" }}>
-                  <div>
-                    <div style={{ fontSize: "12px", fontWeight: 700, color: "#4f46e5", textTransform: "uppercase", letterSpacing: "0.08em" }}>Issue workspace</div>
-                    <h3 style={{ margin: "4px 0", fontSize: "20px", color: "#0f172a" }}>{title || "Untitled issue"}</h3>
-                    <p style={{ margin: 0, color: "#64748b", fontSize: "13px" }}>Keep ownership, timing, and follow-up actions in one place.</p>
-                  </div>
-                  <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-                    <span style={{ padding: "6px 10px", borderRadius: "999px", background: "#ffffff", color: "#0f172a", fontSize: "12px", fontWeight: 700 }}>
-                      {STATUS_CONFIG[status]?.label || status}
-                    </span>
-                    <span style={{ padding: "6px 10px", borderRadius: "999px", background: "#ffffff", color: "#b45309", fontSize: "12px", fontWeight: 700 }}>
-                      {PRIORITY_CONFIG[priority]?.label || priority}
-                    </span>
-                  </div>
-                </div>
-
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "10px", marginTop: "12px" }}>
-                  <div style={{ background: "#ffffff", borderRadius: "10px", padding: "10px 12px" }}>
-                    <div style={{ fontSize: "11px", fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: "0.06em" }}>Reporter</div>
-                    <div style={{ marginTop: "4px", fontSize: "13px", fontWeight: 700, color: "#0f172a" }}>{user?.name || user?.username || "You"}</div>
-                  </div>
-                  <div style={{ background: "#ffffff", borderRadius: "10px", padding: "10px 12px" }}>
-                    <div style={{ fontSize: "11px", fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: "0.06em" }}>Assignee</div>
-                    <div style={{ marginTop: "4px", fontSize: "13px", fontWeight: 700, color: "#0f172a" }}>{assigneeId ? USER_DIRECTORY[Number(assigneeId)]?.name || assigneeId : "Unassigned"}</div>
-                  </div>
-                  <div style={{ background: "#ffffff", borderRadius: "10px", padding: "10px 12px" }}>
-                    <div style={{ fontSize: "11px", fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: "0.06em" }}>Group</div>
-                    <div style={{ marginTop: "4px", fontSize: "13px", fontWeight: 700, color: "#0f172a" }}>{GROUP_DIRECTORY[Number(groupId)]?.name || "No group"}</div>
-                  </div>
-                  <div style={{ background: "#ffffff", borderRadius: "10px", padding: "10px 12px" }}>
-                    <div style={{ fontSize: "11px", fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: "0.06em" }}>Due</div>
-                    <div style={{ marginTop: "4px", fontSize: "13px", fontWeight: 700, color: "#0f172a" }}>{dueDate ? new Date(dueDate).toLocaleDateString() : "No due date"}</div>
-                  </div>
-                </div>
-              </div>
-
-              <div style={{ marginBottom: "18px" }}>
-                <label style={ui.label}>Title</label>
-                <input value={title} onChange={(e) => setTitle(e.target.value)} style={{ ...ui.input, marginTop: "6px", fontSize: "14px", fontWeight: 600 }} />
-              </div>
-
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginBottom: "18px" }}>
-                <div>
-                  <label style={ui.label}>Status</label>
-                  <select value={status} onChange={(e) => setStatus(e.target.value)} style={{ ...ui.input, marginTop: "6px", cursor: "pointer" }}>
-                    <option value="open">Open</option>
-                    <option value="in_progress">In Progress</option>
-                    <option value="resolved">Resolved</option>
-                    <option value="closed">Closed</option>
-                    <option value="reopened">Reopened</option>
-                  </select>
-                </div>
-                <div>
-                  <label style={ui.label}>Priority</label>
-                  <select value={priority} onChange={(e) => setPriority(e.target.value)} style={{ ...ui.input, marginTop: "6px", cursor: "pointer" }}>
-                    <option value="low">Low</option>
-                    <option value="medium">Medium</option>
-                    <option value="high">High</option>
-                    <option value="critical">Critical</option>
-                  </select>
-                </div>
-              </div>
-
-              <div style={{ marginBottom: "18px" }}>
-                <label style={ui.label}>Description</label>
-                <textarea
-                  rows={5}
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Add detailed information..."
-                  style={{ ...ui.input, marginTop: "6px", resize: "vertical", lineHeight: "1.5" }}
-                />
-              </div>
-
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
-                <div>
-                  <label style={ui.label}>Assignee</label>
-                  <select value={assigneeId} onChange={(e) => setAssigneeId(e.target.value)} style={{ ...ui.input, marginTop: "6px", cursor: "pointer" }}>
-                    <option value="">Unassigned</option>
-                    {Object.entries(USER_DIRECTORY).map(([id, userEntry]) => (
-                      <option key={id} value={id}>{userEntry.name}</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label style={ui.label}>Group</label>
-                  <select value={groupId} onChange={(e) => setGroupId(e.target.value)} style={{ ...ui.input, marginTop: "6px", cursor: "pointer" }}>
-                    <option value="">No group</option>
-                    {Object.entries(GROUP_DIRECTORY).map(([id, group]) => (
-                      <option key={id} value={id}>{group.name}</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label style={ui.label}>Estimated Hours</label>
-                  <input type="number" value={estimatedHours} onChange={(e) => setEstimatedHours(e.target.value)} style={{ ...ui.input, marginTop: "6px" }} />
-                </div>
-                <div>
-                  <label style={ui.label}>Due Date</label>
-                  <input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} style={{ ...ui.input, marginTop: "6px" }} />
-                </div>
-              </div>
-            </div>
-
-            <div style={{ padding: "14px 20px", borderTop: "1px solid #e5e7eb", display: "flex", justifyContent: "flex-end", gap: "10px" }}>
-              <button onClick={() => setShowDrawer(false)} style={ui.btnSecondary}>Cancel</button>
-              <button onClick={handleSaveDrawer} style={ui.btnPrimary}>Save Changes</button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

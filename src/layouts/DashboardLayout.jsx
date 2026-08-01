@@ -196,26 +196,6 @@ function DashboardLayout() {
               gap: 16,
             }}
           >
-            <button
-              onClick={() =>
-                navigate(
-                  "/dashboard/my-issues"
-                )
-              }
-              style={{
-                border: "none",
-                background: "linear-gradient(135deg, #4f46e5 0%, #2563eb 100%)",
-                color: "#fff",
-                padding: "9px 16px",
-                borderRadius: 999,
-                cursor: "pointer",
-                fontWeight: 700,
-                boxShadow: "0 10px 20px rgba(37, 99, 235, 0.2)",
-              }}
-            >
-              + Create Issue
-            </button>
-
             {/* Group Management Menu Starts Here */}
 
             <div
