@@ -1,17 +1,16 @@
 import { useState, useEffect, useRef } from "react";
-import { searchCrewUsers } from "../../services/crewUserService";
+import { getUsers } from "../../services/userService";
 
 /**
- * Debounced search-select for picking a crew user (assignee/reporter/etc).
+ * Debounced search-select for picking a user (assignee/reporter/etc).
  *
- * value: the currently selected crew user id (or null)
+ * value: the currently selected user id (or null)
  * onChange: (id, userObject) => void
- * allowClear: shows an "Unassigned" option / clear button
  */
 export default function CrewUserPicker({
   value,
   onChange,
-  placeholder = "Search crew member...",
+  placeholder = "Search user...",
   allowClear = true,
 }) {
   const [query, setQuery] = useState("");
@@ -19,27 +18,41 @@ export default function CrewUserPicker({
   const [selectedUser, setSelectedUser] = useState(null);
   const [isOpen, setIsOpen] = useState(false);
   const [loading, setLoading] = useState(false);
+
   const debounceRef = useRef(null);
 
-  // If a value is passed in (editing an existing issue), we don't know the
-  // name yet — resolve it once so the field doesn't show blank.
+  // Resolve selected user when editing
   useEffect(() => {
     if (!value || selectedUser?.id === value) return;
-    searchCrewUsers(String(value)).then((users) => {
-      const match = users.find((u) => String(u.id) === String(value));
-      if (match) setSelectedUser(match);
+
+    getUsers(String(value)).then((response) => {
+      const users = response.data || [];
+      const match = users.find(
+        (user) => String(user.id) === String(value)
+      );
+
+      if (match) {
+        setSelectedUser(match);
+      }
     });
   }, [value]);
 
   useEffect(() => {
     if (!isOpen) return;
+
     clearTimeout(debounceRef.current);
+
     debounceRef.current = setTimeout(async () => {
       setLoading(true);
-      const users = await searchCrewUsers(query);
-      setResults(users);
-      setLoading(false);
+
+      try {
+        const response = await getUsers(query);
+        setResults(response.data || []);
+      } finally {
+        setLoading(false);
+      }
     }, 300);
+
     return () => clearTimeout(debounceRef.current);
   }, [query, isOpen]);
 
@@ -69,7 +82,11 @@ export default function CrewUserPicker({
         </button>
 
         {allowClear && selectedUser && (
-          <button type="button" onClick={handleClear} aria-label="Clear">
+          <button
+            type="button"
+            onClick={handleClear}
+            aria-label="Clear"
+          >
             ×
           </button>
         )}
@@ -97,16 +114,34 @@ export default function CrewUserPicker({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Type a name..."
-            style={{ width: "100%", padding: 8, boxSizing: "border-box" }}
+            style={{
+              width: "100%",
+              padding: 8,
+              boxSizing: "border-box",
+            }}
           />
 
-          {loading && <div style={{ padding: 8 }}>Searching...</div>}
+          {loading && (
+            <div style={{ padding: 8 }}>
+              Searching...
+            </div>
+          )}
 
-          <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
+          <ul
+            style={{
+              listStyle: "none",
+              margin: 0,
+              padding: 0,
+            }}
+          >
             {allowClear && !query && (
               <li
                 onClick={handleClear}
-                style={{ padding: 8, cursor: "pointer", color: "#666" }}
+                style={{
+                  padding: 8,
+                  cursor: "pointer",
+                  color: "#666",
+                }}
               >
                 Unassigned
               </li>
@@ -116,11 +151,19 @@ export default function CrewUserPicker({
               <li
                 key={user.id}
                 onClick={() => handleSelect(user)}
-                style={{ padding: 8, cursor: "pointer" }}
+                style={{
+                  padding: 8,
+                  cursor: "pointer",
+                }}
               >
                 {user.name}
                 {user.email && (
-                  <small style={{ marginLeft: 6, color: "#999" }}>
+                  <small
+                    style={{
+                      marginLeft: 6,
+                      color: "#999",
+                    }}
+                  >
                     {user.email}
                   </small>
                 )}
@@ -128,7 +171,14 @@ export default function CrewUserPicker({
             ))}
 
             {!loading && results.length === 0 && (
-              <li style={{ padding: 8, color: "#999" }}>No matches</li>
+              <li
+                style={{
+                  padding: 8,
+                  color: "#999",
+                }}
+              >
+                No matches
+              </li>
             )}
           </ul>
         </div>

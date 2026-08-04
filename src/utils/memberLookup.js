@@ -1,20 +1,22 @@
-import { searchCrewUsers } from "../services/crewUserService";
+import { getUsers } from "../services/userService";
 
 const userCache = new Map();
 let loadingPromise = null;
 
 function normalizeMemberCandidate(raw) {
-  const id = raw?.id ?? raw?.user_id ?? raw?.employee_id ?? raw?.employeeId;
+  if (!raw) return null;
+
+  const id = raw.id;
   if (id == null || id === "") return null;
 
   return {
     id: Number.isFinite(Number(id)) ? Number(id) : String(id),
-    name: raw?.name || raw?.full_name || raw?.username || raw?.email || "Crew Member",
-    full_name: raw?.full_name || raw?.name || raw?.username || raw?.email || "Crew Member",
-    username: raw?.username || "",
-    email: raw?.email || "",
-    employee_id: raw?.employee_id || raw?.employeeId || raw?.emp_id || "",
-    avatar: raw?.avatar || raw?.profile_image || raw?.image || "",
+    name: raw.name || "User",
+    full_name: raw.name || "User",
+    username: "",
+    email: raw.email || "",
+    employee_id: raw.emp_code || "",
+    avatar: "",
   };
 }
 
@@ -25,43 +27,75 @@ export function createMemberLookup() {
     setMembers(list) {
       list.forEach((entry) => {
         const member = normalizeMemberCandidate(entry);
-        if (member) membersById.set(String(member.id), member);
+        if (member) {
+          membersById.set(String(member.id), member);
+        }
       });
     },
+
     getMember(id) {
       if (id == null || id === "") return null;
-      const key = String(id);
-      return membersById.get(key) || null;
+      return membersById.get(String(id)) || null;
     },
+
     getDisplayName(id) {
       if (id == null || id === "") return "Unassigned";
+
       const member = this.getMember(id);
-      if (!member) return `User #${id}`;
-      return member.name || member.full_name || member.username || member.email || `User #${id}`;
+
+      if (!member) {
+        return `User #${id}`;
+      }
+
+      return (
+        member.name ||
+        member.full_name ||
+        member.email ||
+        `User #${id}`
+      );
     },
+
     getInitials(id) {
       const name = this.getDisplayName(id);
-      if (name === "Unassigned") return "?";
-      return name
-        .split(/\s+/)
-        .filter(Boolean)
-        .slice(0, 2)
-        .map((part) => part[0])
-        .join("")
-        .toUpperCase() || "U";
+
+      if (name === "Unassigned") {
+        return "?";
+      }
+
+      return (
+        name
+          .split(/\s+/)
+          .filter(Boolean)
+          .slice(0, 2)
+          .map((part) => part[0])
+          .join("")
+          .toUpperCase() || "U"
+      );
     },
   };
 }
 
 export async function ensureCrewUsersLoaded(force = false) {
-  if (!force && userCache.size > 0) return userCache;
-  if (!force && loadingPromise) return loadingPromise;
+  if (!force && userCache.size > 0) {
+    return userCache;
+  }
+
+  if (!force && loadingPromise) {
+    return loadingPromise;
+  }
 
   loadingPromise = (async () => {
-    const users = await searchCrewUsers("");
+    const response = await getUsers();
+    const users = response.data || [];
+
     users.forEach((user) => {
-      userCache.set(String(user.id), user);
+      const normalized = normalizeMemberCandidate(user);
+
+      if (normalized) {
+        userCache.set(String(normalized.id), normalized);
+      }
     });
+
     return userCache;
   })();
 
@@ -73,30 +107,57 @@ export async function ensureCrewUsersLoaded(force = false) {
 }
 
 export async function getMemberDetails(id) {
-  if (id == null || id === "") return null;
-  const key = String(id);
-  if (userCache.has(key)) return userCache.get(key);
-  const users = await searchCrewUsers(String(id));
-  const match = users.find((user) => String(user.id) === key);
-  if (match) {
-    userCache.set(key, match);
-    return match;
+  if (id == null || id === "") {
+    return null;
   }
+
+  const key = String(id);
+
+  if (userCache.has(key)) {
+    return userCache.get(key);
+  }
+
+  const response = await getUsers(key);
+  const users = response.data || [];
+
+  const match = users.find(
+    (user) => String(user.id) === key
+  );
+
+  if (match) {
+    const normalized = normalizeMemberCandidate(match);
+    userCache.set(key, normalized);
+    return normalized;
+  }
+
   return null;
 }
 
 export async function resolveMemberDisplay(id) {
-  if (id == null || id === "") return { name: "Unassigned", initials: "?" };
+  if (id == null || id === "") {
+    return {
+      name: "Unassigned",
+      initials: "?",
+    };
+  }
+
   const detail = await getMemberDetails(id);
-  const name = detail?.name || detail?.full_name || detail?.username || detail?.email || `User #${id}`;
+
+  const name =
+    detail?.name ||
+    detail?.full_name ||
+    detail?.email ||
+    `User #${id}`;
+
   return {
     name,
-    initials: name
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((part) => part[0])
-      .join("")
-      .toUpperCase() || "U",
+    initials:
+      name
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((part) => part[0])
+        .join("")
+        .toUpperCase() || "U",
   };
 }

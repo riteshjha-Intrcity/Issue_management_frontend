@@ -1,16 +1,9 @@
 import api from "../api/axios";
 
-export const getUsers = () =>
-  api.get("/users");
+export const getUsers = (search = "") =>
+  api.get("/users", {
+    params: search ? { search } : {},
+  });
 
 export const getUser = (id) =>
   api.get(`/users/${id}`);
-
-export const createUser = (data) =>
-  api.post("/users", data);
-
-export const updateUser = (id, data) =>
-  api.put(`/users/${id}`, data);
-
-export const deleteUser = (id) =>
-  api.delete(`/users/${id}`);

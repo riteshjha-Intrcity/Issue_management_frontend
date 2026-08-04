@@ -18,10 +18,10 @@ export const deleteGroup = (id) =>
 export const getMembers = (groupId) =>
   api.get(`/groups/${groupId}/members`);
 
-export const addMember = (groupId, userId) =>
+export const addMember = (groupId, memberId) =>
   api.post(`/groups/${groupId}/members`, {
-    user_id: userId,
+    member_id: memberId,
   });
 
-export const removeMember = (groupId, userId) =>
-  api.delete(`/groups/${groupId}/members/${userId}`);
+export const removeMember = (groupId, memberId) =>
+  api.delete(`/groups/${groupId}/members/${memberId}`);
