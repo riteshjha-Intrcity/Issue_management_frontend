@@ -16,7 +16,7 @@ const PRIORITY_META = {
 // Reuses the same CSS classes as IssueDetail.jsx (issueDetail.css) so the
 // create page looks identical to the real detail page, just editable and
 // without Activity (nothing has happened yet — no issue id exists until save).
-function CreateIssuePage({ user, users = [], onCancel, onCreated, createIssue }) {
+function CreateIssuePage({ user, users = [], memberLookup, usersLoading = false, onCancel, onCreated, createIssue }) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [status, setStatus] = useState("open");
@@ -208,9 +208,15 @@ function CreateIssuePage({ user, users = [], onCancel, onCreated, createIssue })
               <span className="sidebar-row-label">Assignee</span>
               <select value={assigneeId} onChange={(e) => setAssigneeId(e.target.value)}>
                 <option value="">Unassigned</option>
-                {users.map((u) => (
-                  <option key={u.id} value={u.id}>{u.name}</option>
-                ))}
+                {usersLoading ? (
+                  <option value="" disabled>Loading members...</option>
+                ) : users.length === 0 ? (
+                  <option value="" disabled>No members available</option>
+                ) : (
+                  users.map((u) => (
+                    <option key={u.id} value={u.id}>{memberLookup?.getDisplayName?.(u.id) || u.name || u.full_name || u.username || u.email || `User #${u.id}`}</option>
+                  ))
+                )}
               </select>
             </div>
 

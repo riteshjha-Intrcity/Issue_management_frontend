@@ -19,6 +19,7 @@ import {
   uploadAttachment,
   deleteAttachment,
 } from "../../services/attachmentService";
+import { ensureCrewUsersLoaded, createMemberLookup } from "../../utils/memberLookup";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   IconArrowLeft,
@@ -32,6 +33,7 @@ import {
   IconCheck,
   IconX,
 } from "@tabler/icons-react";
+import CrewUserPicker from "../shared/CrewUserPicker";
 const STATUS_META = {
   open: { label: "Open", color: "#2f8a4e" },
   in_progress: { label: "In Progress", color: "#b7791f" },
@@ -173,27 +175,33 @@ function IssueDetail({ user, users = [], onBack, groupName }) {
   const [attachments, setAttachments] = useState([]);
   const [attachmentsLoading, setAttachmentsLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
+  const [memberLookup, setMemberLookup] = useState(() => createMemberLookup());
+  const [usersLoading, setUsersLoading] = useState(false);
   const fileInputRef = useRef(null);
   const commentInputRef = useRef(null);
-  const userName = (id) => {
-  if (id == null) return "Unassigned";
-
-  const u = users.find((x) => Number(x.id) === Number(id));
-
-  return (
-    u?.name ||
-    u?.full_name ||
-    u?.username ||
-    u?.email ||
-    `User #${id}`
-  );
-};
+  const userName = (id) => memberLookup?.getDisplayName?.(id) || "Unassigned";
 
   useEffect(() => {
     setLoading(true);
     setCommentsLoading(true);
     setActivitiesLoading(true);
     setAttachmentsLoading(true);
+    setUsersLoading(true);
+
+    const loadMembers = async () => {
+      try {
+        const resolvedUsers = await ensureCrewUsersLoaded();
+        const lookup = createMemberLookup();
+        lookup.setMembers(Array.from(resolvedUsers.values()));
+        setMemberLookup(lookup);
+      } catch {
+        setMemberLookup(createMemberLookup());
+      } finally {
+        setUsersLoading(false);
+      }
+    };
+
+    loadMembers();
 
     getIssue(issueId)
       .then((res) => setIssue(res.data))
@@ -689,20 +697,10 @@ function IssueDetail({ user, users = [], onBack, groupName }) {
 
                 <div className="quick-action">
                   <label>Assignee</label>
-                  <select
-                    value={issue.assignee_id || ""}
-                    onChange={(e) =>
-                      handleFieldChange("assignee_id", e.target.value ? Number(e.target.value) : null)
-                    }
-                    disabled={savingField === "assignee_id"}
-                  >
-                    <option value="">Unassigned</option>
-                    {userList.map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {userName(u.id)}
-                      </option>
-                    ))}
-                  </select>
+                  <CrewUserPicker
+                    value={issue.assignee_id || null}
+                    onChange={(id) => handleFieldChange("assignee_id", id ? Number(id) : null)}
+                  />
                 </div>
 
                 {(savingField === "status" || savingField === "assignee_id") && (

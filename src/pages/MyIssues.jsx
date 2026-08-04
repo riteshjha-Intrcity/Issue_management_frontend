@@ -10,6 +10,7 @@ import {
 import { useAuth } from "../context/AuthContext";
 import CreateIssuePage from "../components/issue-detail/CreateIssuePage";
 import { uploadAttachment } from "../services/attachmentService";
+import { ensureCrewUsersLoaded, createMemberLookup } from "../utils/memberLookup";
 
 const MOCK_INITIAL_ISSUES = [
   {
@@ -65,13 +66,6 @@ const MOCK_INITIAL_ISSUES = [
     created_at: "2026-07-20T08:00:00.000Z",
   },
 ];
-
-const USER_DIRECTORY = {
-  1: { name: "Nandita", bg: "#475569" },
-  2: { name: "Alex Rivera", bg: "#0f766e" },
-  3: { name: "Sarah Chen", bg: "#6d28d9" },
-  4: { name: "David Miller", bg: "#b45309" },
-};
 
 const GROUP_DIRECTORY = {
   1: { name: "Engineering", color: "#2563eb" },
@@ -251,18 +245,16 @@ function StatusPill({ status, onChange }) {
   );
 }
 
-function UserAvatar({ id, size = 24 }) {
-  const userInfo = USER_DIRECTORY[id] || { name: id ? `User #${id}` : "Unassigned", bg: "#94a3b8" };
-  const initials = id
-    ? userInfo.name.split(" ").map((n) => n[0]).join("").substring(0, 2).toUpperCase()
-    : "?";
+function UserAvatar({ id, size = 24, lookup }) {
+  const initials = lookup?.getInitials?.(id) || "?";
+  const bg = id ? "#4f46e5" : "#94a3b8";
   return (
     <div
       style={{
         width: size,
         height: size,
         borderRadius: "50%",
-        background: userInfo.bg,
+        background: bg,
         color: "#ffffff",
         display: "flex",
         alignItems: "center",
@@ -283,6 +275,9 @@ function MyIssues() {
   const [issues, setIssues] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [memberLookup, setMemberLookup] = useState(() => createMemberLookup());
+  const [crewUsers, setCrewUsers] = useState([]);
+  const [loadingMembers, setLoadingMembers] = useState(true);
 
   const [page, setPage] = useState(1);
   const [size] = useState(10);
@@ -330,6 +325,27 @@ function MyIssues() {
   useEffect(() => {
     let ignore = false;
 
+    async function fetchMembers() {
+      setLoadingMembers(true);
+      try {
+        const usersMap = await ensureCrewUsersLoaded();
+        if (!ignore) {
+          const list = Array.from(usersMap.values());
+          const lookup = createMemberLookup();
+          lookup.setMembers(list);
+          setCrewUsers(list);
+          setMemberLookup(lookup);
+        }
+      } catch {
+        if (!ignore) {
+          setCrewUsers([]);
+          setMemberLookup(createMemberLookup());
+        }
+      } finally {
+        if (!ignore) setLoadingMembers(false);
+      }
+    }
+
     async function fetchIssues() {
       try {
         setLoading(true);
@@ -361,6 +377,7 @@ function MyIssues() {
       }
     }
 
+    fetchMembers();
     fetchIssues();
     return () => {
       ignore = true;
@@ -478,7 +495,9 @@ function MyIssues() {
     return (
       <CreateIssuePage
         user={user}
-        users={Object.entries(USER_DIRECTORY).map(([id, u]) => ({ id: Number(id), name: u.name }))}
+        users={crewUsers}
+        memberLookup={memberLookup}
+        usersLoading={loadingMembers}
         onCancel={() => setView("list")}
         onCreated={handleIssueCreated}
         createIssue={createIssue}
@@ -680,15 +699,15 @@ function MyIssues() {
                       </p>
                       <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", alignItems: "center" }}>
                         <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                          <UserAvatar id={issue.reporter_id} />
+                          <UserAvatar id={issue.reporter_id} lookup={memberLookup} />
                           <span style={{ fontSize: "13px", fontWeight: 500, color: "#334155" }}>
-                            {issue.reporter_id || "—"}
+                            {memberLookup.getDisplayName(issue.reporter_id)}
                           </span>
                         </div>
                         <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                          <UserAvatar id={issue.assignee_id} />
+                          <UserAvatar id={issue.assignee_id} lookup={memberLookup} />
                           <span style={{ fontSize: "13px", fontWeight: 500, color: "#334155" }}>
-                            {issue.assignee_id || "Unassigned"}
+                            {issue.assignee_id ? memberLookup.getDisplayName(issue.assignee_id) : "Unassigned"}
                           </span>
                         </div>
                         <div style={{ fontSize: "12.5px", color: "#64748b" }}>
@@ -754,7 +773,7 @@ function MyIssues() {
                             >
                               <h4 style={{ margin: "0 0 8px", fontSize: "13px", fontWeight: 600, color: "#0f172a" }}>{item.title}</h4>
                               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                                <UserAvatar id={item.assignee_id} size={20} />
+                                <UserAvatar id={item.assignee_id} size={20} lookup={memberLookup} />
                                 <DueDateBadge dueDate={item.due_date} />
                               </div>
                             </div>

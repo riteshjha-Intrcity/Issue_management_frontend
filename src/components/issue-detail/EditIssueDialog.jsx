@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 
 import { updateIssue } from "../../services/issueService";
-import { getUsers } from "../../services/userService";
 import { getGroups } from "../../services/groupService";
+import CrewUserPicker from "../shared/CrewUserPicker";
 
 const STATUS_OPTIONS = [
   "OPEN",
@@ -28,7 +28,6 @@ function EditIssueDialog({
 }) {
   const [loading, setLoading] = useState(false);
 
-  const [users, setUsers] = useState([]);
   const [groups, setGroups] = useState([]);
 
   const [form, setForm] = useState({
@@ -67,13 +66,7 @@ function EditIssueDialog({
 
   async function loadDropdowns() {
     try {
-      const [usersRes, groupsRes] =
-        await Promise.all([
-          getUsers(),
-          getGroups(),
-        ]);
-
-      setUsers(usersRes.data || []);
+      const groupsRes = await getGroups();
       setGroups(groupsRes.data || []);
     } catch (err) {
       console.error(err);
@@ -254,28 +247,15 @@ function EditIssueDialog({
             <div>
               <label>Assignee</label>
 
-              <select
-                name="assignee_id"
-                value={form.assignee_id}
-                onChange={handleChange}
-                style={{
-                  width: "100%",
-                  padding: 8,
-                }}
-              >
-                <option value="">
-                  Unassigned
-                </option>
-
-                {users.map((u) => (
-                  <option
-                    key={u.id}
-                    value={u.id}
-                  >
-                    {u.name}
-                  </option>
-                ))}
-              </select>
+              <CrewUserPicker
+                value={form.assignee_id || null}
+                onChange={(id) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    assignee_id: id || "",
+                  }))
+                }
+              />
             </div>
 
             <div>
