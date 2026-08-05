@@ -395,6 +395,14 @@ function IssuesListView({ groupId, groupName, onBack, onSelectIssue, filterGroup
     };
   }, []);
 
+  const parseIssuesResponse = (resData) => {
+    if (!resData) return [];
+    if (Array.isArray(resData)) return resData;
+    if (Array.isArray(resData.items)) return resData.items;
+    if (Array.isArray(resData.data)) return resData.data;
+    return [];
+  };
+
   const fetchIssues = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -409,29 +417,28 @@ function IssuesListView({ groupId, groupName, onBack, onSelectIssue, filterGroup
         sort_order: "desc",
       };
 
-      // Handle different filter types
       if (filterGroupId === "individual") {
-        // Only issues WITHOUT a group (group_id is null)
         params.group_id = null;
       } else if (filterGroupId === "all") {
-        // Show all issues - no group_id filter
+        // Show all issues
       } else if (filterGroupId) {
-        // Show issues for specific group
         params.group_id = filterGroupId;
       }
 
       const res = await getIssues(params);
+      const items = parseIssuesResponse(res.data);
+      const totalCount = res.data?.total !== undefined ? res.data.total : items.length;
 
-      // If filtering for individual issues, manually filter to only those without group_id
       if (filterGroupId === "individual") {
-        const filteredItems = res.data.items.filter(item => !item.group_id);
+        const filteredItems = items.filter((item) => !item.group_id);
         setIssues(filteredItems);
         setTotal(filteredItems.length);
       } else {
-        setIssues(res.data.items);
-        setTotal(res.data.total);
+        setIssues(items);
+        setTotal(totalCount);
       }
     } catch (err) {
+      console.error(err);
       setError("Couldn't load issues. Please try again.");
     } finally {
       setLoading(false);
@@ -445,32 +452,28 @@ function IssuesListView({ groupId, groupName, onBack, onSelectIssue, filterGroup
         size: 1000,
       };
 
-      // Handle different filter types
       if (filterGroupId === "individual") {
-        // Only issues WITHOUT a group
         params.group_id = null;
       } else if (filterGroupId === "all") {
-        // Show all issues - no group_id filter
+        // Show all issues
       } else if (filterGroupId) {
-        // Show issues for specific group
         params.group_id = filterGroupId;
       }
 
       const res = await getIssues(params);
-      let items = res.data.items || [];
+      let items = parseIssuesResponse(res.data);
 
-      // If filtering for individual issues, manually filter to only those without group_id
       if (filterGroupId === "individual") {
-        items = items.filter(item => !item.group_id);
+        items = items.filter((item) => !item.group_id);
       }
 
       const counts = {};
       items.forEach((i) => {
-        counts[i.status] = (counts[i.status] || 0) + 1;
+        if (i.status) counts[i.status] = (counts[i.status] || 0) + 1;
       });
       setStatusCounts(counts);
     } catch {
-      //
+      // ignore
     }
   }, [filterGroupId]);
 
@@ -759,8 +762,8 @@ function AdminIssues() {
         if (cancelled) return;
 
         const stats = {};
-        const groups = groupsRes.data || [];
-        const issues = issuesRes.data.items || [];
+        const groups = Array.isArray(groupsRes.data) ? groupsRes.data : groupsRes.data?.items || [];
+        const issues = Array.isArray(issuesRes.data) ? issuesRes.data : issuesRes.data?.items || [];
 
         let sysTotal = 0;
         let sysCritical = 0;

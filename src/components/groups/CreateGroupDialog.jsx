@@ -262,7 +262,7 @@ function CreateGroupDialog({
                 background: "#f8fafc",
               }}
             >
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                 <input
                   value={searchText}
                   onChange={(e) => setSearchText(e.target.value)}
@@ -275,6 +275,32 @@ function CreateGroupDialog({
                     fontSize: 13,
                   }}
                 />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const filteredIds = filteredUsers.map((m) => Number(m.id));
+                    const allSelected = filteredIds.length > 0 && filteredIds.every((id) => memberIds.includes(id));
+                    if (allSelected) {
+                      setMemberIds((prev) => prev.filter((id) => !filteredIds.includes(id)));
+                    } else {
+                      setMemberIds((prev) => Array.from(new Set([...prev, ...filteredIds])));
+                    }
+                  }}
+                  style={{
+                    padding: "6px 12px",
+                    borderRadius: 6,
+                    border: "1px solid #2563eb",
+                    background: "#eff6ff",
+                    color: "#1d4ed8",
+                    fontWeight: 600,
+                    fontSize: 12,
+                    cursor: "pointer",
+                  }}
+                >
+                  {filteredUsers.length > 0 && filteredUsers.every((m) => memberIds.includes(Number(m.id)))
+                    ? "Deselect All"
+                    : "Select All"}
+                </button>
                 <span style={{ fontSize: 12, color: "#475569", background: "#e2e8f0", borderRadius: 999, padding: "4px 8px", fontWeight: 600 }}>
                   {selectedCount} selected
                 </span>

@@ -5,6 +5,8 @@ import {
   updateIssue,
 } from "../../services/issueService";
 
+import { getGroups } from "../../services/groupService";
+
 import {
   getComments,
   createComment,
@@ -176,6 +178,8 @@ function IssueDetail({ user, users = [], onBack, groupName }) {
   const [attachmentsLoading, setAttachmentsLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [memberLookup, setMemberLookup] = useState(() => createMemberLookup());
+  const [allUsers, setAllUsers] = useState(users || []);
+  const [allGroups, setAllGroups] = useState([]);
   const [usersLoading, setUsersLoading] = useState(false);
   const fileInputRef = useRef(null);
   const commentInputRef = useRef(null);
@@ -191,9 +195,11 @@ function IssueDetail({ user, users = [], onBack, groupName }) {
     const loadMembers = async () => {
       try {
         const resolvedUsers = await ensureCrewUsersLoaded();
+        const userList = Array.from(resolvedUsers.values());
         const lookup = createMemberLookup();
-        lookup.setMembers(Array.from(resolvedUsers.values()));
+        lookup.setMembers(userList);
         setMemberLookup(lookup);
+        setAllUsers(userList);
       } catch {
         setMemberLookup(createMemberLookup());
       } finally {
@@ -201,7 +207,18 @@ function IssueDetail({ user, users = [], onBack, groupName }) {
       }
     };
 
+    const loadGroups = async () => {
+      try {
+        const res = await getGroups();
+        const list = Array.isArray(res.data) ? res.data : (res.data?.items || []);
+        setAllGroups(list);
+      } catch (e) {
+        setAllGroups([]);
+      }
+    };
+
     loadMembers();
+    loadGroups();
 
     getIssue(issueId)
       .then((res) => setIssue(res.data))
@@ -822,53 +839,40 @@ function IssueDetail({ user, users = [], onBack, groupName }) {
               <span className="sidebar-row-value">{userName(issue.reporter_id)}</span>
             </div>
 
-            {/* Assignee — editable */}
+            {/* Assignee — 1-click direct dropdown */}
             <div className="sidebar-row">
               <span className="sidebar-row-label">Assignee</span>
-              {editingField === "assignee_id" ? (
-                <div className="sidebar-row-edit">
-                  <select
-                    autoFocus
-                    value={fieldDraft}
-                    onChange={(e) => setFieldDraft(e.target.value)}
-                  >
-                    <option value="">Unassigned</option>
-                    {userList.map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {userName(u.id)}
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    className="row-icon-btn confirm"
-                    onClick={() => saveFieldEdit("assignee_id")}
-                    disabled={savingField === "assignee_id"}
-                  >
-                    <IconCheck />
-                  </button>
-                  <button className="row-icon-btn" onClick={cancelFieldEdit}>
-                    <IconX />
-                  </button>
-                </div>
-              ) : (
-                <span className="sidebar-row-value editable">
-                  {issue.assignee_id ? userName(issue.assignee_id) : "Unassigned"}
-                  <button
-                    className="row-icon-btn"
-                    onClick={() => startEdit("assignee_id", issue.assignee_id || "")}
-                    aria-label="Change assignee"
-                  >
-                    <IconPencil />
-                  </button>
-                </span>
-              )}
+              <select
+                value={issue.assignee_id || ""}
+                onChange={(e) => handleFieldChange("assignee_id", e.target.value ? Number(e.target.value) : null)}
+                disabled={savingField === "assignee_id"}
+                style={{ flex: 1, padding: "4px 8px", borderRadius: "6px", border: "1px solid #d1d5db", fontSize: "13px" }}
+              >
+                <option value="">Select (Unassigned)</option>
+                {allUsers.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {memberLookup?.getDisplayName?.(u.id) || u.name || u.full_name || u.username || `User #${u.id}`}
+                  </option>
+                ))}
+              </select>
             </div>
 
+            {/* Group — 1-click direct dropdown */}
             <div className="sidebar-row">
               <span className="sidebar-row-label">Group</span>
-              <span className="sidebar-row-value">
-                {groupName || (issue.group_id ? `Group #${issue.group_id}` : "—")}
-              </span>
+              <select
+                value={issue.group_id || ""}
+                onChange={(e) => handleFieldChange("group_id", e.target.value ? Number(e.target.value) : null)}
+                disabled={savingField === "group_id"}
+                style={{ flex: 1, padding: "4px 8px", borderRadius: "6px", border: "1px solid #d1d5db", fontSize: "13px" }}
+              >
+                <option value="">Select Group</option>
+                {allGroups.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name}
+                  </option>
+                ))}
+              </select>
             </div>
 
             {/* Due date — editable */}

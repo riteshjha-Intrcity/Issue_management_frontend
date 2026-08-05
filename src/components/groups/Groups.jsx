@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-
 import {
   getGroups,
   getMembers,
@@ -11,11 +10,17 @@ import { getIssues } from "../../services/issueService";
 import CreateGroupDialog from "../groups/CreateGroupDialog";
 import EditGroupDialog from "../groups/EditGroupDialog";
 import DeleteGroupDialog from "../groups/DeleteGroupDialog";
+import {
+  IconUsers,
+  IconTicket,
+  IconPlus,
+  IconSearch,
+  IconEdit,
+  IconTrash,
+  IconArrowRight,
+  IconBuildingCommunity,
+} from "@tabler/icons-react";
 
-const PAGE_SIZE = 10;
-
-// Actual IssuePriority enum values confirmed from a 422 response: the
-// backend expects lowercase strings, not uppercase.
 const PRIORITY_ORDER = ["critical", "high", "medium", "low"];
 const PRIORITY_LABELS = {
   critical: "Critical",
@@ -24,66 +29,22 @@ const PRIORITY_LABELS = {
   low: "Low",
 };
 
-const th = {
-  padding: "14px 18px",
-  textAlign: "left",
-  fontWeight: 600,
-  color: "#374151",
-  fontSize: "14px",
-};
-
-const td = {
-  padding: "14px 18px",
-  color: "#374151",
-  fontSize: "14px",
-};
-
-const inputStyle = {
-  width: "280px",
-  padding: "10px",
-  border: "1px solid #d1d5db",
-  borderRadius: 6,
-};
-
-function Groups() {
+function Groups({ onSelectGroup }) {
   const navigate = useNavigate();
 
   const [groups, setGroups] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [search, setSearch] = useState("");
 
-  const [loading, setLoading] =
-    useState(false);
+  const [showCreate, setShowCreate] = useState(false);
+  const [showEdit, setShowEdit] = useState(false);
+  const [showDelete, setShowDelete] = useState(false);
+  const [selectedGroup, setSelectedGroup] = useState(null);
 
-  const [error, setError] =
-    useState("");
-
-  const [page, setPage] =
-    useState(1);
-
-  const [total, setTotal] =
-    useState(0);
-
-  const [search, setSearch] =
-    useState("");
-
-  const [showCreate, setShowCreate] =
-    useState(false);
-
-  const [showEdit, setShowEdit] =
-    useState(false);
-
-  const [showDelete, setShowDelete] =
-    useState(false);
-
-  const [selectedGroup, setSelectedGroup] =
-    useState(null);
-
-  // real member counts and issue totals, keyed by group id — fetched
-  // separately since GroupResponse doesn't include either.
   const [memberCounts, setMemberCounts] = useState({});
   const [issueCounts, setIssueCounts] = useState({});
   const [issueBreakdowns, setIssueBreakdowns] = useState({});
-  const [breakdownLoadingId, setBreakdownLoadingId] = useState(null);
-  const [hoveredGroupId, setHoveredGroupId] = useState(null);
 
   const loadGroups = useCallback(async () => {
     try {
@@ -91,524 +52,347 @@ function Groups() {
       setError("");
 
       const res = await getGroups();
-
       let data = [];
-
-      // supports both paginated and plain array API
-
       if (Array.isArray(res.data)) {
         data = res.data;
-      } else if (res.data.items) {
+      } else if (res.data && Array.isArray(res.data.items)) {
         data = res.data.items;
+      } else if (res.data && Array.isArray(res.data.groups)) {
+        data = res.data.groups;
       }
 
-      if (search.trim()) {
-        data = data.filter((g) =>
-          g.name
-            ?.toLowerCase()
-            .includes(search.toLowerCase())
-        );
-      }
+      setGroups(data);
 
-      setTotal(data.length);
+      // Load counts for each group
+      data.forEach((group) => {
+        getMembers(group.id)
+          .then((mRes) => {
+            const list = Array.isArray(mRes.data) ? mRes.data : mRes.data?.members || [];
+            setMemberCounts((prev) => ({ ...prev, [group.id]: list.length }));
+          })
+          .catch(() => {
+            setMemberCounts((prev) => ({ ...prev, [group.id]: 0 }));
+          });
 
-      const start =
-        (page - 1) * PAGE_SIZE;
+        getIssues({ group_id: group.id, size: 100 })
+          .then((iRes) => {
+            const items = Array.isArray(iRes.data) ? iRes.data : iRes.data?.items || [];
+            setIssueCounts((prev) => ({ ...prev, [group.id]: items.length }));
 
-      const end =
-        start + PAGE_SIZE;
-
-      setGroups(
-        data.slice(start, end)
-      );
+            const breakdown = { critical: 0, high: 0, medium: 0, low: 0 };
+            items.forEach((item) => {
+              const p = item.priority?.toLowerCase();
+              if (breakdown[p] !== undefined) breakdown[p]++;
+            });
+            setIssueBreakdowns((prev) => ({ ...prev, [group.id]: breakdown }));
+          })
+          .catch(() => {
+            setIssueCounts((prev) => ({ ...prev, [group.id]: 0 }));
+          });
+      });
     } catch (err) {
       console.error(err);
-
-      setError(
-        "Unable to load groups."
-      );
+      setError(err?.response?.data?.detail || "Unable to load groups.");
     } finally {
       setLoading(false);
     }
-  }, [page, search]);
+  }, []);
 
   useEffect(() => {
     loadGroups();
   }, [loadGroups]);
 
-  // fetch real member count + total issue count for whichever groups are
-  // showing on the current page
-  useEffect(() => {
-    if (groups.length === 0) return;
-    let cancelled = false;
-
-    Promise.all(
-      groups.map((g) =>
-        Promise.all([
-          getMembers(g.id),
-          getIssues({ group_id: g.id, size: 1 }),
-        ])
-      )
-    )
-      .then((results) => {
-        if (cancelled) return;
-
-        const mCounts = {};
-        const iCounts = {};
-
-        groups.forEach((g, idx) => {
-          mCounts[g.id] = results[idx][0].data.length;
-          iCounts[g.id] = results[idx][1].data.total;
-        });
-
-        setMemberCounts((prev) => ({ ...prev, ...mCounts }));
-        setIssueCounts((prev) => ({ ...prev, ...iCounts }));
-      })
-      .catch((err) => console.error(err));
-
-    return () => {
-      cancelled = true;
-    };
-  }, [groups]);
-
-  // priority breakdown is only fetched the first time a row is hovered,
-  // then cached — avoids 4 extra calls per row on every page load
-  function handleHoverIssues(groupId) {
-    setHoveredGroupId(groupId);
-
-    if (issueBreakdowns[groupId] || breakdownLoadingId === groupId) return;
-
-    setBreakdownLoadingId(groupId);
-
-    Promise.all(
-      PRIORITY_ORDER.map((p) =>
-        getIssues({ group_id: groupId, priority: p, size: 1 })
-      )
-    )
-      .then((results) => {
-        const breakdown = {};
-        PRIORITY_ORDER.forEach((p, idx) => {
-          breakdown[p] = results[idx].data.total;
-        });
-        setIssueBreakdowns((prev) => ({ ...prev, [groupId]: breakdown }));
-      })
-      .catch((err) => console.error(err))
-      .finally(() =>
-        setBreakdownLoadingId((id) => (id === groupId ? null : id))
-      );
+  function openGroupIssues(group) {
+    if (onSelectGroup) {
+      onSelectGroup(group.id);
+    } else {
+      navigate("/dashboard/group-issues", { state: { groupId: group.id } });
+    }
   }
 
-  const totalPages = Math.max(
-    1,
-    Math.ceil(total / PAGE_SIZE)
-  );
-
-  function openGroup(group) {
-    navigate(
-      `/dashboard/groups/${group.id}`
-    );
-  }
-
-  function editGroup(group) {
+  function editGroup(group, e) {
+    if (e) e.stopPropagation();
     setSelectedGroup(group);
     setShowEdit(true);
   }
 
-  function confirmDelete(group) {
+  function confirmDelete(group, e) {
+    if (e) e.stopPropagation();
     setSelectedGroup(group);
     setShowDelete(true);
   }
 
   async function handleDelete() {
     try {
-      await deleteGroup(
-        selectedGroup.id
-      );
-
+      await deleteGroup(selectedGroup.id);
       setShowDelete(false);
-
       loadGroups();
     } catch (err) {
-      console.error(err);
+      alert(err?.response?.data?.detail || "Failed to delete group.");
     }
   }
 
+  const filteredGroups = groups.filter((g) => {
+    const q = search.toLowerCase();
+    return (
+      (g.name || "").toLowerCase().includes(q) ||
+      (g.description || "").toLowerCase().includes(q)
+    );
+  });
+
+  const totalMembersAll = Object.values(memberCounts).reduce((a, b) => a + b, 0);
+  const totalIssuesAll = Object.values(issueCounts).reduce((a, b) => a + b, 0);
+
   return (
-    <>
-          <div style={{ marginBottom: "1rem" }}>
-        <div
-          style={{
-            fontSize: "0.85rem",
-            color: "#6b7280",
-            marginBottom: 4,
-          }}
-        >
-          Dashboard / Group Management
+    <div style={{ maxWidth: "1280px", margin: "0 auto", paddingBottom: "40px" }}>
+      {/* Clean Header Bar */}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "24px", flexWrap: "wrap", gap: "16px" }}>
+        <div>
+          <h2 style={{ margin: "0 0 4px 0", fontSize: "22px", fontWeight: 800, color: "#0f172a" }}>
+            Groups Directory
+          </h2>
+          <p style={{ margin: 0, color: "#64748b", fontSize: "14px" }}>
+            Select a group to view its tickets or manage members.
+          </p>
         </div>
 
-        <h2
+        <button
+          onClick={() => setShowCreate(true)}
           style={{
-            margin: 0,
-            color: "#1a56a3",
+            background: "linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)",
+            color: "#ffffff",
+            border: "none",
+            padding: "10px 18px",
+            borderRadius: "12px",
+            fontWeight: 700,
+            fontSize: "14px",
+            cursor: "pointer",
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "8px",
+            boxShadow: "0 4px 12px rgba(37, 99, 235, 0.2)",
           }}
         >
-          Group Management
-        </h2>
-
-        <p
-          style={{
-            marginTop: 4,
-            color: "#6b7280",
-          }}
-        >
-          Create, edit and manage project groups
-        </p>
+          <IconPlus size={18} strokeWidth={2.5} />
+          Create New Group
+        </button>
       </div>
 
+      {/* Search Bar */}
       <div
         style={{
           display: "flex",
           justifyContent: "space-between",
           alignItems: "center",
-          marginBottom: 20,
-          gap: 16,
+          gap: "16px",
+          marginBottom: "24px",
           flexWrap: "wrap",
         }}
       >
-        <input
-          value={search}
-          placeholder="Search Groups..."
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setPage(1);
-          }}
-          style={inputStyle}
-        />
-
-        <button
-          onClick={() => setShowCreate(true)}
-          style={{
-            background: "#2563eb",
-            color: "#fff",
-            border: "none",
-            borderRadius: 6,
-            padding: "10px 18px",
-            cursor: "pointer",
-            fontWeight: 600,
-          }}
-        >
-          + Create Group
-        </button>
+        <div style={{ position: "relative", minWidth: "280px", flex: 1 }}>
+          <IconSearch
+            size={16}
+            style={{ position: "absolute", left: "14px", top: "50%", transform: "translateY(-50%)", color: "#94a3b8" }}
+          />
+          <input
+            type="text"
+            placeholder="Search groups by name or description..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            style={{
+              width: "100%",
+              padding: "12px 14px 12px 40px",
+              borderRadius: "12px",
+              border: "1px solid #cbd5e1",
+              fontSize: "14px",
+              outline: "none",
+              background: "#ffffff",
+              boxShadow: "0 2px 4px rgba(0,0,0,0.02)",
+            }}
+          />
+        </div>
       </div>
-
-      {loading && (
-        <p>Loading groups...</p>
-      )}
 
       {error && (
-        <p
-          style={{
-            color: "#dc2626",
-          }}
-        >
+        <div style={{ padding: "14px", borderRadius: "12px", background: "#fef2f2", border: "1px solid #fecaca", color: "#b91c1c", fontSize: "14px", marginBottom: "20px" }}>
           {error}
-        </p>
+        </div>
       )}
 
-      <div
-        style={{
-          background: "#fff",
-          borderRadius: 8,
-          overflow: "hidden",
-          boxShadow:
-            "0 2px 10px rgba(0,0,0,.08)",
-        }}
-      >
-        <table
-          style={{
-            width: "100%",
-            borderCollapse: "collapse",
-          }}
-        >
-          <thead>
-            <tr
-              style={{
-                background: "#f8fafc",
-                borderBottom:
-                  "1px solid #e5e7eb",
-              }}
-            >
-              <th style={th}>ID</th>
+      {/* Groups Grid */}
+      {loading ? (
+        <div style={{ textAlign: "center", padding: "60px 20px", color: "#64748b", background: "#ffffff", borderRadius: "20px", border: "1px solid #e2e8f0" }}>
+          Loading all groups...
+        </div>
+      ) : filteredGroups.length === 0 ? (
+        <div style={{ textAlign: "center", padding: "60px 20px", background: "#ffffff", borderRadius: "20px", border: "1px solid #e2e8f0" }}>
+          <div style={{ fontSize: "16px", fontWeight: 700, color: "#1e293b", marginBottom: "6px" }}>No groups found</div>
+          <div style={{ fontSize: "14px", color: "#64748b", marginBottom: "20px" }}>Try clearing your search query or create a new group.</div>
+          <button
+            onClick={() => setShowCreate(true)}
+            style={{
+              padding: "10px 18px",
+              borderRadius: "10px",
+              background: "#4f46e5",
+              color: "#ffffff",
+              border: "none",
+              fontWeight: 700,
+              cursor: "pointer",
+            }}
+          >
+            Create Group
+          </button>
+        </div>
+      ) : (
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(340px, 1fr))", gap: "20px" }}>
+          {filteredGroups.map((group) => {
+            const mCount = memberCounts[group.id] ?? 0;
+            const iCount = issueCounts[group.id] ?? 0;
+            const bd = issueBreakdowns[group.id] || { critical: 0, high: 0, medium: 0, low: 0 };
 
-              <th style={th}>
-                Group Name
-              </th>
-
-              <th style={th}>
-                Description
-              </th>
-
-              <th style={th}>
-                Members
-              </th>
-
-              <th style={th}>
-                Issues
-              </th>
-
-              <th style={th}>
-                Created
-              </th>
-
-              <th style={th}>
-                Actions
-              </th>
-            </tr>
-          </thead>
-
-          <tbody>
-            {!loading &&
-              groups.length === 0 && (
-                <tr>
-                  <td
-                    colSpan={7}
-                    style={{
-                      padding: 40,
-                      textAlign:
-                        "center",
-                    }}
-                  >
-                    No Groups Found
-                  </td>
-                </tr>
-              )}
-
-            {groups.map((group) => (
-              <tr
+            return (
+              <div
                 key={group.id}
-                onClick={() =>
-                  openGroup(group)
-                }
+                onClick={() => openGroupIssues(group)}
                 style={{
-                  borderTop:
-                    "1px solid #eee",
+                  background: "#ffffff",
+                  borderRadius: "20px",
+                  border: "1px solid #e2e8f0",
+                  padding: "24px",
+                  display: "flex",
+                  flexDirection: "column",
+                  justifyContent: "space-between",
                   cursor: "pointer",
+                  boxShadow: "0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03)",
+                  transition: "all 0.2s ease-in-out",
                 }}
                 onMouseEnter={(e) => {
-                  e.currentTarget.style.background =
-                    "#f9fafb";
+                  e.currentTarget.style.transform = "translateY(-4px)";
+                  e.currentTarget.style.boxShadow = "0 20px 25px -5px rgba(0, 0, 0, 0.1)";
+                  e.currentTarget.style.borderColor = "#c7d2fe";
                 }}
                 onMouseLeave={(e) => {
-                  e.currentTarget.style.background =
-                    "#fff";
+                  e.currentTarget.style.transform = "translateY(0)";
+                  e.currentTarget.style.boxShadow = "0 4px 6px -1px rgba(0, 0, 0, 0.05)";
+                  e.currentTarget.style.borderColor = "#e2e8f0";
                 }}
               >
-                <td
-                  style={{
-                    ...td,
-                    color: "#2563eb",
-                    fontWeight: 600,
-                  }}
-                >
-                  {group.id}
-                </td>
+                <div>
+                  {/* Top Bar inside Card */}
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "12px" }}>
+                    <span style={{ fontSize: "11px", fontWeight: 800, color: "#4f46e5", background: "#eef2ff", padding: "4px 10px", borderRadius: "999px", letterSpacing: "0.05em" }}>
+                      GROUP #{group.id}
+                    </span>
 
-                <td
-                  style={{
-                    ...td,
-                    fontWeight: 600,
-                  }}
-                >
-                  {group.name}
-                </td>
+                    <div style={{ display: "flex", gap: "4px" }} onClick={(e) => e.stopPropagation()}>
+                      <button
+                        onClick={(e) => editGroup(group, e)}
+                        title="Edit Group"
+                        style={{ background: "#f1f5f9", border: "none", padding: "6px", borderRadius: "8px", cursor: "pointer", color: "#475569" }}
+                      >
+                        <IconEdit size={16} />
+                      </button>
+                      <button
+                        onClick={(e) => confirmDelete(group, e)}
+                        title="Delete Group"
+                        style={{ background: "#fef2f2", border: "none", padding: "6px", borderRadius: "8px", cursor: "pointer", color: "#dc2626" }}
+                      >
+                        <IconTrash size={16} />
+                      </button>
+                    </div>
+                  </div>
 
-                <td style={td}>
-                  {group.description ||
-                    "-"}
-                </td>
+                  <h3 style={{ margin: "0 0 6px 0", fontSize: "20px", fontWeight: 800, color: "#0f172a" }}>
+                    {group.name}
+                  </h3>
 
-                <td style={td}>
-                  {memberCounts[group.id] ?? "…"}
-                </td>
+                  <p style={{ margin: "0 0 20px 0", fontSize: "13px", color: "#64748b", lineHeight: "1.5", height: "40px", overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>
+                    {group.description || "No description provided for this group."}
+                  </p>
+                </div>
 
-                <td
-                  style={{ ...td, position: "relative" }}
-                  onMouseEnter={(e) => {
-                    e.stopPropagation();
-                    handleHoverIssues(group.id);
-                  }}
-                  onMouseLeave={(e) => {
-                    e.stopPropagation();
-                    setHoveredGroupId(null);
-                  }}
-                >
-                  {issueCounts[group.id] ?? "…"}
+                <div>
+                  {/* Key Metrics Chips */}
+                  <div style={{ display: "flex", gap: "10px", marginBottom: "16px" }}>
+                    <div style={{ flex: 1, background: "#f8fafc", padding: "8px 12px", borderRadius: "12px", border: "1px solid #f1f5f9", display: "flex", alignItems: "center", gap: "8px" }}>
+                      <IconUsers size={16} color="#4f46e5" />
+                      <div>
+                        <div style={{ fontSize: "11px", color: "#64748b", fontWeight: 600 }}>Members</div>
+                        <div style={{ fontSize: "14px", fontWeight: 800, color: "#0f172a" }}>{mCount}</div>
+                      </div>
+                    </div>
 
-                  {hoveredGroupId === group.id && (
-                    <div
-                      onClick={(e) => e.stopPropagation()}
-                      style={{
-                        position: "absolute",
-                        top: "100%",
-                        left: 18,
-                        marginTop: 4,
-                        background: "#fff",
-                        border: "1px solid #e5e7eb",
-                        borderRadius: 8,
-                        boxShadow: "0 10px 25px rgba(0,0,0,.15)",
-                        padding: "10px 14px",
-                        zIndex: 20,
-                        minWidth: 170,
-                        cursor: "default",
-                      }}
-                    >
-                      {breakdownLoadingId === group.id &&
-                      !issueBreakdowns[group.id] ? (
-                        <div style={{ fontSize: 13, color: "#6b7280" }}>
-                          Loading...
-                        </div>
-                      ) : (
-                        PRIORITY_ORDER.map((p) => (
-                          <div
+                    <div style={{ flex: 1, background: "#f8fafc", padding: "8px 12px", borderRadius: "12px", border: "1px solid #f1f5f9", display: "flex", alignItems: "center", gap: "8px" }}>
+                      <IconTicket size={16} color="#2563eb" />
+                      <div>
+                        <div style={{ fontSize: "11px", color: "#64748b", fontWeight: 600 }}>Tickets</div>
+                        <div style={{ fontSize: "14px", fontWeight: 800, color: "#0f172a" }}>{iCount}</div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Priority Breakdown Bar */}
+                  {iCount > 0 && (
+                    <div style={{ display: "flex", gap: "6px", marginBottom: "16px" }}>
+                      {PRIORITY_ORDER.map((p) => {
+                        const count = bd[p] || 0;
+                        if (count === 0) return null;
+                        const colors = {
+                          critical: { bg: "#fef2f2", text: "#b91c1c" },
+                          high: { bg: "#fff7ed", text: "#c2410c" },
+                          medium: { bg: "#fefce8", text: "#a16207" },
+                          low: { bg: "#f0fdf4", text: "#15803d" },
+                        };
+                        return (
+                          <span
                             key={p}
                             style={{
-                              display: "flex",
-                              justifyContent: "space-between",
-                              gap: 20,
-                              fontSize: 13,
-                              padding: "3px 0",
-                              color: "#374151",
+                              fontSize: "11px",
+                              fontWeight: 700,
+                              background: colors[p].bg,
+                              color: colors[p].text,
+                              padding: "3px 8px",
+                              borderRadius: "6px",
                             }}
                           >
-                            <span>{PRIORITY_LABELS[p]}</span>
-                            <strong>
-                              {issueBreakdowns[group.id]?.[p] ?? 0}
-                            </strong>
-                          </div>
-                        ))
-                      )}
+                            {PRIORITY_LABELS[p]}: {count}
+                          </span>
+                        );
+                      })}
                     </div>
                   )}
-                </td>
 
-                <td style={td}>
-                  {group.created_at
-                    ? new Date(
-                        group.created_at
-                      ).toLocaleDateString()
-                    : "-"}
-                </td>
-
-                <td
-                  style={td}
-                  onClick={(e) =>
-                    e.stopPropagation()
-                  }
-                >
-                  <div
+                  {/* Primary Navigation Action */}
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openGroupIssues(group);
+                    }}
                     style={{
+                      width: "100%",
+                      padding: "10px 14px",
+                      borderRadius: "12px",
+                      background: "linear-gradient(135deg, #4f46e5 0%, #2563eb 100%)",
+                      color: "#ffffff",
+                      border: "none",
+                      fontWeight: 700,
+                      fontSize: "13px",
+                      cursor: "pointer",
                       display: "flex",
-                      gap: 10,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      gap: "6px",
+                      boxShadow: "0 4px 12px rgba(37, 99, 235, 0.2)",
                     }}
                   >
-                    <button
-                      onClick={() =>
-                        editGroup(group)
-                      }
-                      style={{
-                        border: "none",
-                        background:
-                          "#2563eb",
-                        color: "#fff",
-                        padding:
-                          "7px 12px",
-                        borderRadius: 4,
-                        cursor:
-                          "pointer",
-                      }}
-                    >
-                      Edit
-                    </button>
-
-                    <button
-                      onClick={() =>
-                        confirmDelete(
-                          group
-                        )
-                      }
-                      style={{
-                        border: "none",
-                        background:
-                          "#dc2626",
-                        color: "#fff",
-                        padding:
-                          "7px 12px",
-                        borderRadius: 4,
-                        cursor:
-                          "pointer",
-                      }}
-                    >
-                      Delete
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-            <div
-        style={{
-          display: "flex",
-          justifyContent: "flex-end",
-          alignItems: "center",
-          gap: 15,
-          marginTop: 20,
-        }}
-      >
-        <button
-          disabled={page === 1}
-          onClick={() => setPage((p) => p - 1)}
-          style={{
-            padding: "8px 14px",
-            border: "1px solid #d1d5db",
-            background: page === 1 ? "#f3f4f6" : "#fff",
-            borderRadius: 6,
-            cursor: page === 1 ? "not-allowed" : "pointer",
-          }}
-        >
-          Previous
-        </button>
-
-        <span
-          style={{
-            fontWeight: 500,
-            color: "#374151",
-          }}
-        >
-          Page {page} of {totalPages}
-        </span>
-
-        <button
-          disabled={page === totalPages}
-          onClick={() => setPage((p) => p + 1)}
-          style={{
-            padding: "8px 14px",
-            border: "1px solid #d1d5db",
-            background:
-              page === totalPages
-                ? "#f3f4f6"
-                : "#fff",
-            borderRadius: 6,
-            cursor:
-              page === totalPages
-                ? "not-allowed"
-                : "pointer",
-          }}
-        >
-          Next
-        </button>
-      </div>
+                    View Group Issues <IconArrowRight size={16} />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
 
       <CreateGroupDialog
         open={showCreate}
@@ -642,7 +426,7 @@ function Groups() {
         }}
         onConfirm={handleDelete}
       />
-    </>
+    </div>
   );
 }
 

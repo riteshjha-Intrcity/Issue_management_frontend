@@ -1,5 +1,6 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { IconArrowLeft, IconPlus, IconPhoto, IconFileText, IconTrash } from "@tabler/icons-react";
+import { getGroups } from "../../services/groupService";
 
 const STATUS_META = {
   open: { label: "Open", color: "#2f8a4e" },
@@ -13,9 +14,6 @@ const PRIORITY_META = {
   low: { label: "Low", color: "#2f8a4e" },
 };
 
-// Reuses the same CSS classes as IssueDetail.jsx (issueDetail.css) so the
-// create page looks identical to the real detail page, just editable and
-// without Activity (nothing has happened yet — no issue id exists until save).
 function CreateIssuePage({ user, users = [], memberLookup, usersLoading = false, onCancel, onCreated, createIssue }) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -27,13 +25,46 @@ function CreateIssuePage({ user, users = [], memberLookup, usersLoading = false,
   const [estimatedHours, setEstimatedHours] = useState("");
   const [actualHours, setActualHours] = useState("");
 
-  // Attachments picked before the issue exists are held locally and
-  // uploaded right after creation succeeds (issueService.js has no
-  // "attach to draft" endpoint, only attach-to-existing-issue).
+  // Assignee search autocomplete state
+  const [assigneeSearch, setAssigneeSearch] = useState("");
+  const [showAssigneeDropdown, setShowAssigneeDropdown] = useState(false);
+
+  // Groups state
+  const [groups, setGroups] = useState([]);
+
   const [pendingFiles, setPendingFiles] = useState([]);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const fileInputRef = useRef(null);
+
+  useEffect(() => {
+    getGroups()
+      .then((res) => {
+        const list = Array.isArray(res.data) ? res.data : (res.data?.items || []);
+        setGroups(list);
+      })
+      .catch(() => {});
+  }, []);
+
+  // Filter users by search input and limit to TOP 5
+  const filteredAssignees = users
+    .filter((u) => {
+      const name = memberLookup?.getDisplayName?.(u.id) || u.name || u.full_name || u.username || u.email || `User #${u.id}`;
+      return name.toLowerCase().includes(assigneeSearch.toLowerCase());
+    })
+    .slice(0, 5);
+
+  function handleSelectAssignee(selectedUser) {
+    if (!selectedUser) {
+      setAssigneeId("");
+      setAssigneeSearch("");
+    } else {
+      setAssigneeId(selectedUser.id);
+      const name = memberLookup?.getDisplayName?.(selectedUser.id) || selectedUser.name || selectedUser.full_name || selectedUser.username || selectedUser.email || `User #${selectedUser.id}`;
+      setAssigneeSearch(name);
+    }
+    setShowAssigneeDropdown(false);
+  }
 
   function handleFileSelected(e) {
     const file = e.target.files?.[0];
@@ -66,13 +97,12 @@ function CreateIssuePage({ user, users = [], memberLookup, usersLoading = false,
         estimated_hours: estimatedHours ? Number(estimatedHours) : null,
         actual_hours: actualHours ? Number(actualHours) : null,
       });
-      // onCreated is responsible for: attaching pendingFiles (if any) via
-      // uploadAttachment(newIssue.id, file, user.id), reloading the list,
-      // and switching the view back to "list".
-      onCreated(res.data, pendingFiles);
+      
+      const createdItem = res?.data?.issue || res?.data || res;
+      onCreated(createdItem, pendingFiles);
     } catch (err) {
       console.warn("Error creating issue:", err.message);
-      setErrorMsg("Couldn't create the issue. Please try again.");
+      setErrorMsg(err?.response?.data?.detail || "Couldn't create the issue. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -132,7 +162,7 @@ function CreateIssuePage({ user, users = [], memberLookup, usersLoading = false,
             </div>
           </section>
 
-          {/* Attachments (queued locally until create succeeds) */}
+          {/* Attachments */}
           <section className="issue-card">
             <div className="card-header attachments-header">
               <h3>
@@ -172,11 +202,9 @@ function CreateIssuePage({ user, users = [], memberLookup, usersLoading = false,
               </div>
             )}
           </section>
-
-          {/* No Activity section here on purpose — there's no history until the issue exists */}
         </div>
 
-        {/* Sidebar — same fields as the real detail page, editable up front */}
+        {/* Sidebar */}
         <div className="issue-sidebar">
           <section className="sidebar-card">
             <h4>Details</h4>
@@ -204,31 +232,96 @@ function CreateIssuePage({ user, users = [], memberLookup, usersLoading = false,
               <span className="sidebar-row-value">{user?.name || "You"}</span>
             </div>
 
-            <div className="sidebar-row">
+            {/* Assignee Autocomplete with Top 5 search limit & Select placeholder */}
+            <div className="sidebar-row" style={{ position: "relative" }}>
               <span className="sidebar-row-label">Assignee</span>
-              <select value={assigneeId} onChange={(e) => setAssigneeId(e.target.value)}>
-                <option value="">Unassigned</option>
-                {usersLoading ? (
-                  <option value="" disabled>Loading members...</option>
-                ) : users.length === 0 ? (
-                  <option value="" disabled>No members available</option>
-                ) : (
-                  users.map((u) => (
-                    <option key={u.id} value={u.id}>{memberLookup?.getDisplayName?.(u.id) || u.name || u.full_name || u.username || u.email || `User #${u.id}`}</option>
-                  ))
+              <div style={{ flex: 1, position: "relative" }}>
+                <input
+                  type="text"
+                  placeholder="Select"
+                  value={assigneeSearch}
+                  onFocus={() => setShowAssigneeDropdown(true)}
+                  onChange={(e) => {
+                    setAssigneeSearch(e.target.value);
+                    setAssigneeId("");
+                    setShowAssigneeDropdown(true);
+                  }}
+                  style={{
+                    width: "100%",
+                    padding: "6px 10px",
+                    borderRadius: "6px",
+                    border: "1px solid #d1d5db",
+                    fontSize: "13px",
+                  }}
+                />
+                {showAssigneeDropdown && (
+                  <div
+                    style={{
+                      position: "absolute",
+                      top: "100%",
+                      left: 0,
+                      right: 0,
+                      background: "#ffffff",
+                      border: "1px solid #cbd5e1",
+                      borderRadius: "8px",
+                      boxShadow: "0 10px 25px rgba(0, 0, 0, 0.15)",
+                      zIndex: 100,
+                      maxHeight: "200px",
+                      overflowY: "auto",
+                      marginTop: "4px",
+                    }}
+                  >
+                    <div
+                      onClick={() => handleSelectAssignee(null)}
+                      style={{
+                        padding: "8px 12px",
+                        fontSize: "13px",
+                        color: "#64748b",
+                        cursor: "pointer",
+                        borderBottom: "1px solid #f1f5f9",
+                      }}
+                    >
+                      Select (Unassigned)
+                    </div>
+                    {usersLoading ? (
+                      <div style={{ padding: "8px 12px", fontSize: "13px", color: "#94a3b8" }}>Loading members...</div>
+                    ) : filteredAssignees.length === 0 ? (
+                      <div style={{ padding: "8px 12px", fontSize: "13px", color: "#94a3b8" }}>No matching members</div>
+                    ) : (
+                      filteredAssignees.map((u) => {
+                        const name = memberLookup?.getDisplayName?.(u.id) || u.name || u.full_name || u.username || u.email || `User #${u.id}`;
+                        return (
+                          <div
+                            key={u.id}
+                            onClick={() => handleSelectAssignee(u)}
+                            style={{
+                              padding: "8px 12px",
+                              fontSize: "13px",
+                              color: "#0f172a",
+                              cursor: "pointer",
+                              background: Number(assigneeId) === Number(u.id) ? "#eef2ff" : "transparent",
+                              fontWeight: Number(assigneeId) === Number(u.id) ? 600 : 400,
+                            }}
+                          >
+                            {name}
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
                 )}
-              </select>
+              </div>
             </div>
 
+            {/* Group dropdown */}
             <div className="sidebar-row">
               <span className="sidebar-row-label">Group</span>
-              <input
-                type="number"
-                placeholder="Group ID"
-                value={groupId}
-                onChange={(e) => setGroupId(e.target.value)}
-                style={{ width: "90px" }}
-              />
+              <select value={groupId} onChange={(e) => setGroupId(e.target.value)}>
+                <option value="">Select Group</option>
+                {groups.map((g) => (
+                  <option key={g.id} value={g.id}>{g.name}</option>
+                ))}
+              </select>
             </div>
 
             <div className="sidebar-row">

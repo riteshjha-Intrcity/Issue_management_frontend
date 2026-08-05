@@ -6,10 +6,13 @@ import AdminIssues from "../pages/AdminIssues";
 import IssueDetail from "../components/issue-detail/IssueDetail";
 import Groups from "../components/groups/Groups";
 import GroupDetail from "../pages/GroupDetail";
+import Login from "../pages/Login";
 
 function AppRoutes() {
   return (
     <Routes>
+      <Route path="/login" element={<Login />} />
+      <Route path="/" element={<Navigate to="/dashboard/my-issues" replace />} />
       <Route path="/dashboard" element={<DashboardLayout />}>
         <Route index element={<Navigate to="my-issues" replace />} />
 
@@ -24,6 +27,7 @@ function AppRoutes() {
           element={<IssueDetail mode="admin" />}
         />
       </Route>
+      <Route path="*" element={<Navigate to="/dashboard/my-issues" replace />} />
     </Routes>
   );
 }

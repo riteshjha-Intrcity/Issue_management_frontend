@@ -1,13 +1,15 @@
 import { useState, useEffect, useCallback, useMemo, useRef, Component } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import { getIssues, getIssue, updateIssue } from "../services/issueService";
+import { getIssues, getIssue, updateIssue, createIssue } from "../services/issueService";
 import { getComments, createComment, updateComment, deleteComment } from "../services/commentService";
 import { getActivities } from "../services/activityService";
 import { getGroup, getGroups, getMembers } from "../services/groupService";
 import { getUsers } from "../services/userService";
 import { getAttachments, uploadAttachment, deleteAttachment } from "../services/attachmentService";
 import CreateGroupDialog from "../components/groups/CreateGroupDialog";
+import CreateIssuePage from "../components/issue-detail/CreateIssuePage";
+import Groups from "../components/groups/Groups";
 import "../components/groups/myGroupIssues.css";
 
 // ============================================================
@@ -251,7 +253,7 @@ const PAGE_SIZE = 15;
    ISSUE LIST VIEW (full page)
 ============================================================ */
 
-function IssueListView({ groupId, onOpenTicket, userName, groupName, onCreateGroup }) {
+function IssueListView({ groupId, onOpenTicket, userName, groupName, onCreateGroup, onCreateIssue }) {
   const [issues, setIssues] = useState([]);
   const [total, setTotal] = useState(0);
   const [statusCounts, setStatusCounts] = useState({});
@@ -414,6 +416,27 @@ function IssueListView({ groupId, onOpenTicket, userName, groupName, onCreateGro
         <div className="toolbar-count">
           <strong>{total}</strong> ticket{total === 1 ? "" : "s"}
         </div>
+
+        <button
+          onClick={onCreateIssue}
+          style={{
+            padding: "8px 16px",
+            borderRadius: "10px",
+            background: "linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)",
+            color: "#ffffff",
+            border: "none",
+            fontSize: "13px",
+            fontWeight: 700,
+            cursor: "pointer",
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "6px",
+            boxShadow: "0 4px 12px rgba(37, 99, 235, 0.25)",
+            marginLeft: "auto",
+          }}
+        >
+          + Create Issue
+        </button>
       </div>
 
       {error && <div className="issues-error">{error}</div>}
@@ -1410,14 +1433,17 @@ function IssueDetailView({ issueId, user, users, onBack, userName, groupName }) 
 function MyGroupIssues() {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const [usersById, setUsersById] = useState({});
   const [usersList, setUsersList] = useState([]);
   const [groupName, setGroupName] = useState(null);
   const [showCreateGroup, setShowCreateGroup] = useState(false);
   const [availableGroups, setAvailableGroups] = useState([]);
-  const [selectedGroupId, setSelectedGroupId] = useState(user?.group_id || null);
+  const [selectedGroupId, setSelectedGroupId] = useState(location.state?.groupId || user?.group_id || null);
   const [membershipLoading, setMembershipLoading] = useState(true);
+  const [showDirectory, setShowDirectory] = useState(false);
+  const [showCreateIssue, setShowCreateIssue] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -1441,67 +1467,19 @@ function MyGroupIssues() {
   }, []);
 
   useEffect(() => {
-    if (!user?.id) {
-      setAvailableGroups([]);
-      setSelectedGroupId(null);
-      setMembershipLoading(false);
-      return;
-    }
-
     let cancelled = false;
     setMembershipLoading(true);
 
     getGroups()
-      .then(async (res) => {
+      .then((res) => {
+        if (cancelled) return;
         const allGroups = Array.isArray(res.data) ? res.data : res.data?.items || [];
-
-        // Admin users see all groups
-        if (user?.role === "admin") {
-          if (!cancelled) {
-            setAvailableGroups(allGroups);
-            setSelectedGroupId((prev) => {
-              if (prev && allGroups.some((g) => String(g.id) === String(prev))) return prev;
-              return allGroups.find((g) => String(g.id) === String(user?.group_id))?.id || allGroups[0]?.id || null;
-            });
-          }
-          return;
-        }
-
-        const groupMap = new Map();
-        const memberGroups = [];
-
-        for (const group of allGroups) {
-          if (!groupMap.has(group.id)) {
-            groupMap.set(group.id, group);
-          }
-        }
-
-        for (const group of groupMap.values()) {
-          try {
-            const membersRes = await getMembers(group.id);
-            const members = membersRes.data || [];
-            const isMember = members.some((member) => String(member.user_id) === String(user.id));
-            if (isMember) {
-              memberGroups.push({ ...group, memberCount: members.length });
-            }
-          } catch {
-            // non-fatal
-          }
-        }
-
-        const uniqueMemberGroups = Array.from(
-          new Map(memberGroups.map((group) => [String(group.id), group])).values()
-        );
-
-        if (!cancelled) {
-          setAvailableGroups(uniqueMemberGroups);
-          setSelectedGroupId((prev) => {
-            if (prev && uniqueMemberGroups.some((group) => String(group.id) === String(prev))) {
-              return prev;
-            }
-            return uniqueMemberGroups.find((group) => String(group.id) === String(user?.group_id))?.id || uniqueMemberGroups[0]?.id || null;
-          });
-        }
+        setAvailableGroups(allGroups);
+        setSelectedGroupId((prev) => {
+          if (location.state?.groupId) return location.state.groupId;
+          if (prev && allGroups.some((g) => String(g.id) === String(prev))) return prev;
+          return allGroups.find((g) => String(g.id) === String(user?.group_id))?.id || allGroups[0]?.id || null;
+        });
       })
       .catch(() => {
         if (!cancelled) setAvailableGroups([]);
@@ -1513,7 +1491,7 @@ function MyGroupIssues() {
     return () => {
       cancelled = true;
     };
-  }, [user?.id, user?.group_id]);
+  }, [user?.id, user?.group_id, location.state]);
 
   useEffect(() => {
     if (!selectedGroupId) {
@@ -1540,6 +1518,57 @@ function MyGroupIssues() {
     return u?.name || u?.full_name || u?.username || `User #${id}`;
   }
 
+  if (showCreateIssue) {
+    return (
+      <div className="my-group-issues-root">
+        <CreateIssuePage
+          user={user}
+          users={usersList}
+          memberLookup={userName}
+          onCancel={() => setShowCreateIssue(false)}
+          onCreated={() => {
+            setShowCreateIssue(false);
+          }}
+          createIssue={createIssue}
+        />
+      </div>
+    );
+  }
+
+  if (showDirectory) {
+    return (
+      <div className="my-group-issues-root">
+        <div style={{ marginBottom: "20px" }}>
+          <button
+            onClick={() => setShowDirectory(false)}
+            style={{
+              padding: "10px 18px",
+              borderRadius: "12px",
+              border: "1px solid #cbd5e1",
+              background: "#ffffff",
+              color: "#2563eb",
+              fontWeight: 700,
+              fontSize: "14px",
+              cursor: "pointer",
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "8px",
+              boxShadow: "0 2px 4px rgba(0,0,0,0.04)",
+            }}
+          >
+            ← Back to Group Tickets
+          </button>
+        </div>
+        <Groups
+          onSelectGroup={(groupId) => {
+            setSelectedGroupId(groupId);
+            setShowDirectory(false);
+          }}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="my-group-issues-root">
       <div style={{ marginBottom: "12px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
@@ -1547,23 +1576,83 @@ function MyGroupIssues() {
           <div style={{ fontSize: "12px", fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: "0.08em" }}>Current workspace</div>
           <div style={{ fontSize: "16px", fontWeight: 700, color: "#0f172a" }}>{groupName || "Choose a group"}</div>
         </div>
-        {membershipLoading ? (
-          <span style={{ fontSize: "13px", color: "#64748b" }}>Loading your groups…</span>
-        ) : availableGroups.length > 1 ? (
-          <select
-            value={selectedGroupId || ""}
-            onChange={(e) => setSelectedGroupId(e.target.value || null)}
-            style={{ padding: "8px 10px", borderRadius: "8px", border: "1px solid #d1d5db", minWidth: "220px", fontSize: "13px" }}
+        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+          {membershipLoading ? (
+            <span style={{ fontSize: "13px", color: "#64748b" }}>Loading groups…</span>
+          ) : availableGroups.length > 0 ? (
+            <select
+              value={selectedGroupId || ""}
+              onChange={(e) => setSelectedGroupId(e.target.value || null)}
+              style={{
+                padding: "8px 14px",
+                borderRadius: "10px",
+                border: "1px solid #cbd5e1",
+                minWidth: "220px",
+                fontSize: "13px",
+                fontWeight: 600,
+                color: "#0f172a",
+                background: "#ffffff",
+                boxShadow: "0 1px 2px rgba(0,0,0,0.05)",
+                cursor: "pointer",
+              }}
+            >
+              {availableGroups.map((group) => (
+                <option key={group.id} value={group.id}>
+                  {group.name} (#{group.id})
+                </option>
+              ))}
+            </select>
+          ) : (
+            <button
+              onClick={() => setShowCreateGroup(true)}
+              style={{
+                padding: "8px 14px",
+                borderRadius: "10px",
+                background: "#4f46e5",
+                color: "#ffffff",
+                border: "none",
+                fontSize: "13px",
+                fontWeight: 700,
+                cursor: "pointer",
+              }}
+            >
+              + Create Group
+            </button>
+          )}
+
+          <button
+            onClick={() => setShowCreateIssue(true)}
+            style={{
+              padding: "8px 16px",
+              borderRadius: "10px",
+              background: "linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)",
+              color: "#ffffff",
+              border: "none",
+              fontSize: "13px",
+              fontWeight: 700,
+              cursor: "pointer",
+              boxShadow: "0 4px 12px rgba(37, 99, 235, 0.25)",
+            }}
           >
-            {availableGroups.map((group) => (
-              <option key={group.id} value={group.id}>{group.name}</option>
-            ))}
-          </select>
-        ) : availableGroups.length === 1 ? (
-          <span style={{ fontSize: "13px", color: "#64748b" }}>{availableGroups[0].name}</span>
-        ) : (
-          <span style={{ fontSize: "13px", color: "#64748b" }}>Create a group to see it here</span>
-        )}
+            + Create Issue
+          </button>
+
+          <button
+            onClick={() => setShowDirectory(true)}
+            style={{
+              padding: "8px 14px",
+              borderRadius: "10px",
+              background: "#ffffff",
+              color: "#4f46e5",
+              border: "1px solid #c7d2fe",
+              fontSize: "13px",
+              fontWeight: 700,
+              cursor: "pointer",
+            }}
+          >
+            📋 All Groups Directory
+          </button>
+        </div>
       </div>
 
       <ErrorBoundary>
@@ -1573,6 +1662,7 @@ function MyGroupIssues() {
           groupName={groupName}
           onOpenTicket={(id) => navigate(`/dashboard/issues/${id}`)}
           onCreateGroup={() => setShowCreateGroup(true)}
+          onCreateIssue={() => setShowCreateIssue(true)}
         />
       </ErrorBoundary>
 

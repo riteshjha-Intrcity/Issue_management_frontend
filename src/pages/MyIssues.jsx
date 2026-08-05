@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
-import { Search, Plus, ChevronDown, Trash2, MoreVertical, Calendar } from "lucide-react";
+import { Search, Plus, Trash2, MoreVertical } from "lucide-react";
 import {
   getIssues,
   createIssue,
@@ -11,67 +11,6 @@ import { useAuth } from "../context/AuthContext";
 import CreateIssuePage from "../components/issue-detail/CreateIssuePage";
 import { uploadAttachment } from "../services/attachmentService";
 import { ensureCrewUsersLoaded, createMemberLookup } from "../utils/memberLookup";
-
-const MOCK_INITIAL_ISSUES = [
-  {
-    id: 101,
-    title: "Setup OAuth 2.0 & JWT Authentication Flow",
-    description: "Implement user authentication with OAuth 2.0 provider integration and JWT token refresh middleware.",
-    status: "in_progress",
-    priority: "high",
-    reporter_id: 1,
-    assignee_id: 2,
-    group_id: 1,
-    estimated_hours: 16,
-    due_date: "2026-07-28T00:00:00.000Z",
-    created_at: "2026-07-27T10:00:00.000Z",
-  },
-  {
-    id: 102,
-    title: "Database Query Latency Bottleneck",
-    description: "Critical latency issues observed when loading monthly analytical reports under heavy traffic loads.",
-    status: "open",
-    priority: "critical",
-    reporter_id: 3,
-    assignee_id: 1,
-    group_id: 2,
-    estimated_hours: 8,
-    due_date: "2026-07-24T00:00:00.000Z",
-    created_at: "2026-07-26T09:00:00.000Z",
-  },
-  {
-    id: 103,
-    title: "Fix Navigation Bar Responsive Alignment",
-    description: "Mobile viewport header alignment issue on screens smaller than 768px wide.",
-    status: "resolved",
-    priority: "medium",
-    reporter_id: 1,
-    assignee_id: 4,
-    group_id: 1,
-    estimated_hours: 4,
-    due_date: "2026-08-05T00:00:00.000Z",
-    created_at: "2026-07-25T14:00:00.000Z",
-  },
-  {
-    id: 104,
-    title: "Update NPM Dependencies for Security Patch",
-    description: "Routine maintenance upgrade for core npm dependencies to resolve vulnerability warnings.",
-    status: "closed",
-    priority: "low",
-    reporter_id: 2,
-    assignee_id: 1,
-    group_id: 3,
-    estimated_hours: 2,
-    due_date: "2026-07-20T00:00:00.000Z",
-    created_at: "2026-07-20T08:00:00.000Z",
-  },
-];
-
-const GROUP_DIRECTORY = {
-  1: { name: "Engineering", color: "#2563eb" },
-  2: { name: "Platform", color: "#7c3aed" },
-  3: { name: "Operations", color: "#0f766e" },
-};
 
 const STATUS_CONFIG = {
   open: { label: "Open", bg: "#eff6ff", color: "#1d4ed8", border: "#bfdbfe" },
@@ -157,9 +96,9 @@ const ui = {
 };
 
 function getDueDateInfo(dueDateStr) {
-  if (!dueDateStr) return { label: "\u2014", color: "#94a3b8" };
+  if (!dueDateStr) return { label: "—", color: "#94a3b8" };
   const targetDate = new Date(dueDateStr);
-  if (isNaN(targetDate.getTime())) return { label: "\u2014", color: "#94a3b8" };
+  if (isNaN(targetDate.getTime())) return { label: "—", color: "#94a3b8" };
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -287,10 +226,10 @@ function MyIssues() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [priorityFilter, setPriorityFilter] = useState("");
-  const [viewMode, setViewMode] = useState("table"); // table = "List View", kanban = "Kanban View"
+  const [viewMode, setViewMode] = useState("table");
 
   const [openMenuId, setOpenMenuId] = useState(null);
-  const [view, setView] = useState("list"); // "list" | "create"
+  const [view, setView] = useState("list");
   const navigate = useNavigate();
 
   const buildParams = useCallback(() => {
@@ -305,22 +244,15 @@ function MyIssues() {
     return params;
   }, [page, size, search, statusFilter, priorityFilter, activeTab, user]);
 
-  const applyLocalFilters = useCallback(
-    (list) => {
-      let filtered = list;
-      if (search.trim()) {
-        filtered = filtered.filter((i) => i.title.toLowerCase().includes(search.toLowerCase()));
-      }
-      if (statusFilter) filtered = filtered.filter((i) => String(i.status || "").toLowerCase() === statusFilter.toLowerCase());
-      if (priorityFilter) filtered = filtered.filter((i) => String(i.priority || "").toLowerCase() === priorityFilter.toLowerCase());
-      if (user?.id) {
-        const field = activeTab === "assigned" ? "assignee_id" : "reporter_id";
-        filtered = filtered.filter((i) => String(i[field]) === String(user.id));
-      }
-      return filtered;
-    },
-    [search, statusFilter, priorityFilter, activeTab, user]
-  );
+  const parseIssuesResponse = (res) => {
+    if (!res?.data) return { items: [], total: 0 };
+    if (Array.isArray(res.data)) {
+      return { items: res.data, total: res.data.length };
+    }
+    const items = Array.isArray(res.data.items) ? res.data.items : (Array.isArray(res.data.data) ? res.data.data : []);
+    const totalCount = res.data.total ?? items.length;
+    return { items, total: totalCount };
+  };
 
   useEffect(() => {
     let ignore = false;
@@ -350,27 +282,18 @@ function MyIssues() {
       try {
         setLoading(true);
         setError("");
-
         const res = await getIssues(buildParams());
-
         if (!ignore) {
-          const items = res.data?.items;
-          if (items && items.length > 0) {
-            setIssues(items);
-            setTotal(res.data.total || items.length);
-          } else {
-            const filtered = applyLocalFilters(MOCK_INITIAL_ISSUES);
-            setIssues(filtered);
-            setTotal(filtered.length);
-          }
+          const { items, total: t } = parseIssuesResponse(res);
+          setIssues(items);
+          setTotal(t);
         }
       } catch (err) {
         if (!ignore) {
-          console.warn("Error fetching issues, using mock data:", err.message);
-          const filtered = applyLocalFilters(MOCK_INITIAL_ISSUES);
-          setIssues(filtered);
-          setTotal(filtered.length);
-          setError(err.response?.data?.detail || "Failed to load issues from server. Showing sample data.");
+          console.warn("Error fetching issues:", err.message);
+          setIssues([]);
+          setTotal(0);
+          setError(err.response?.data?.detail || "Failed to load issues from server.");
         }
       } finally {
         if (!ignore) setLoading(false);
@@ -382,38 +305,30 @@ function MyIssues() {
     return () => {
       ignore = true;
     };
-  }, [buildParams, applyLocalFilters]);
+  }, [buildParams]);
 
   const loadIssues = useCallback(async () => {
     try {
       setLoading(true);
       setError("");
-
       const res = await getIssues(buildParams());
-      const items = res.data?.items;
-      if (items && items.length > 0) {
-        setIssues(items);
-        setTotal(res.data.total || items.length);
-      } else {
-        const filtered = applyLocalFilters(MOCK_INITIAL_ISSUES);
-        setIssues(filtered);
-        setTotal(filtered.length);
-      }
+      const { items, total: t } = parseIssuesResponse(res);
+      setIssues(items);
+      setTotal(t);
     } catch (err) {
       console.warn("Error reloading issues:", err.message);
-      const filtered = applyLocalFilters(MOCK_INITIAL_ISSUES);
-      setIssues(filtered);
-      setTotal(filtered.length);
-      setError("Failed to reload issues. Showing sample data.");
+      setIssues([]);
+      setTotal(0);
+      setError("Failed to reload issues.");
     } finally {
       setLoading(false);
     }
-  }, [buildParams, applyLocalFilters]);
+  }, [buildParams]);
 
   const tabOnlyIssues = useMemo(() => {
     if (!user?.id) return issues;
     const field = activeTab === "assigned" ? "assignee_id" : "reporter_id";
-    return issues.filter((i) => String(i[field]) === String(user.id));
+    return issues.filter((i) => !i[field] || String(i[field]) === String(user.id));
   }, [issues, activeTab, user]);
 
   const tabIssues = tabOnlyIssues;
@@ -430,9 +345,9 @@ function MyIssues() {
 
   const kanbanColumns = useMemo(() => {
     return {
-      todo: {
-        title: "To Do",
-        items: tabIssues.filter((i) => i.status === "open" || i.status === "reopened"),
+      open: {
+        title: "Open",
+        items: tabIssues.filter((i) => (i.status || "open") === "open"),
       },
       in_progress: {
         title: "In Progress",
@@ -534,11 +449,9 @@ function MyIssues() {
             Create Issue
           </button>
         </div>
-
       </div>
 
       <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
-        {/* MAIN COLUMN */}
         <div style={{ flex: 1, minWidth: 0 }}>
           {/* ASSIGNED / REPORTED TABS */}
           <div style={{ display: "flex", gap: "4px", borderBottom: "1px solid #e5e7eb", marginBottom: "16px" }}>
@@ -648,158 +561,219 @@ function MyIssues() {
 
           {/* MAIN CONTENT */}
           {loading ? (
-            <div style={{ ...ui.card, padding: "60px", textAlign: "center", color: "#64748b", fontSize: "14px" }}>
+            <div style={{ ...ui.card, padding: "40px", textAlign: "center", color: "#64748b" }}>
               Loading issues...
             </div>
           ) : tabIssues.length === 0 ? (
-            <div style={{ ...ui.card, padding: "60px 20px", textAlign: "center" }}>
-              <h3 style={{ margin: 0, color: "#0f172a", fontSize: "16px", fontWeight: 600 }}>No issues found</h3>
-              <p style={{ margin: "6px 0 16px", color: "#64748b", fontSize: "13px" }}>
-                {activeTab === "assigned" ? "No issues are currently assigned to you." : "You haven't reported any issues yet."}
-              </p>
-              <button onClick={openCreateModal} style={ui.btnPrimary}>
-                <Plus size={14} strokeWidth={2.5} />
-                Create Issue
+            <div style={{ ...ui.card, padding: "48px 24px", textAlign: "center" }}>
+              <div style={{ fontSize: "15px", fontWeight: 600, color: "#1e293b", marginBottom: "4px" }}>No issues found</div>
+              <div style={{ fontSize: "13px", color: "#64748b", marginBottom: "16px" }}>
+                There are no issues matching your current tab or filter selections.
+              </div>
+              <button style={ui.btnPrimary} onClick={openCreateModal}>
+                <Plus size={15} /> Create your first issue
               </button>
             </div>
-          ) : viewMode === "table" ? (
-            <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-              {tabIssues.map((issue) => {
-                const pConf = PRIORITY_CONFIG[issue.priority?.toLowerCase()] || { accent: "#cbd5e1" };
-                return (
-                  <div
-                    key={issue.id}
-                    onClick={() => navigate(`/dashboard/issues/${issue.id}`)}
-                    onMouseEnter={(e) => {
-                      e.currentTarget.style.transform = "translateY(-2px)";
-                      e.currentTarget.style.boxShadow = "0 20px 45px rgba(15, 23, 42, 0.12)";
-                    }}
-                    onMouseLeave={(e) => {
-                      e.currentTarget.style.transform = "translateY(0)";
-                      e.currentTarget.style.boxShadow = "0 18px 45px rgba(15, 23, 42, 0.08)";
-                    }}
-                    style={{
-                      ...ui.card,
-                      borderLeft: `4px solid ${pConf.accent}`,
-                      padding: "16px 18px",
-                      cursor: "pointer",
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      gap: "16px",
-                      flexWrap: "wrap",
-                      background: "linear-gradient(145deg, #ffffff 0%, #f8fbff 100%)",
-                      transition: "transform 180ms ease, box-shadow 180ms ease",
-                    }}
-                  >
-                    <div style={{ minWidth: 0, flex: 1 }}>
-                      <h4 style={{ margin: 0, fontSize: "15px", fontWeight: 700, color: "#0f172a" }}>{issue.title}</h4>
-                      <p style={{ margin: "4px 0 10px", fontSize: "12.5px", color: "#94a3b8" }}>
-                        Created {getRelativeTime(issue.created_at)}
-                      </p>
-                      <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", alignItems: "center" }}>
-                        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                          <UserAvatar id={issue.reporter_id} lookup={memberLookup} />
-                          <span style={{ fontSize: "13px", fontWeight: 500, color: "#334155" }}>
-                            {memberLookup.getDisplayName(issue.reporter_id)}
-                          </span>
-                        </div>
-                        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                          <UserAvatar id={issue.assignee_id} lookup={memberLookup} />
-                          <span style={{ fontSize: "13px", fontWeight: 500, color: "#334155" }}>
-                            {issue.assignee_id ? memberLookup.getDisplayName(issue.assignee_id) : "Unassigned"}
-                          </span>
-                        </div>
-                        <div style={{ fontSize: "12.5px", color: "#64748b" }}>
-                          {issue.group_id || "Unassigned"}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div style={{ display: "flex", alignItems: "center", gap: "20px" }}>
-                      <StatusPill status={issue.status} onChange={(newSt) => handleFastStatusChange(issue.id, newSt)} />
-                      <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                        <Calendar size={13} style={{ color: "#94a3b8" }} />
-                        <DueDateBadge dueDate={issue.due_date} />
-                      </div>
-                      <div style={{ position: "relative" }}>
-                        <button
-                          onClick={(e) => { e.stopPropagation(); setOpenMenuId(openMenuId === issue.id ? null : issue.id); }}
-                          style={{ border: "none", background: "transparent", cursor: "pointer", padding: "4px", display: "flex" }}
-                        >
-                          <MoreVertical size={16} style={{ color: "#94a3b8" }} />
-                        </button>
-                        {openMenuId === issue.id && (
-                          <div
-                            onClick={(e) => e.stopPropagation()}
-                            style={{ position: "absolute", top: "110%", right: 0, background: "#fff", border: "1px solid #e5e7eb", borderRadius: "8px", boxShadow: "0 8px 20px rgba(15,23,42,0.08)", zIndex: 1000, minWidth: "120px", padding: "4px" }}
-                          >
-                            <button onClick={(e) => handleDelete(issue.id, e)} style={{ width: "100%", textAlign: "left", border: "none", background: "transparent", padding: "6px 8px", fontSize: "12px", color: "#b91c1c", cursor: "pointer", display: "flex", alignItems: "center", gap: "6px" }}>
-                              <Trash2 size={12} /> Delete
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    </div>
+          ) : viewMode === "kanban" ? (
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "16px" }}>
+              {Object.entries(kanbanColumns).map(([colKey, col]) => (
+                <div
+                  key={colKey}
+                  style={{
+                    background: "#f8fafc",
+                    border: "1px solid #e2e8f0",
+                    borderRadius: "14px",
+                    padding: "14px",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "10px",
+                  }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" }}>
+                    <span style={{ fontSize: "13px", fontWeight: 700, color: "#334155", textTransform: "uppercase", letterSpacing: "0.05em" }}>
+                      {col.title}
+                    </span>
+                    <span style={{ fontSize: "12px", background: "#e2e8f0", padding: "2px 8px", borderRadius: "999px", color: "#475569", fontWeight: 600 }}>
+                      {col.items.length}
+                    </span>
                   </div>
-                );
-              })}
+
+                  {col.items.map((item) => {
+                    const pConfig = PRIORITY_CONFIG[item.priority?.toLowerCase()] || PRIORITY_CONFIG.medium;
+                    return (
+                      <div
+                        key={item.id}
+                        onClick={() => navigate(`/dashboard/issues/${item.id}`)}
+                        style={{
+                          background: "#ffffff",
+                          border: "1px solid #e2e8f0",
+                          borderRadius: "10px",
+                          padding: "12px",
+                          cursor: "pointer",
+                          boxShadow: "0 2px 4px rgba(0,0,0,0.02)",
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: "8px",
+                        }}
+                      >
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                          <span style={{ fontSize: "11px", fontWeight: 700, color: "#64748b" }}>#{item.id}</span>
+                          <span style={{ fontSize: "11px", fontWeight: 700, color: pConfig.color }}>{pConfig.label}</span>
+                        </div>
+                        <div style={{ fontSize: "14px", fontWeight: 600, color: "#0f172a" }}>{item.title}</div>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: "4px" }}>
+                          <UserAvatar id={item.assignee_id} lookup={memberLookup} size={22} />
+                          <DueDateBadge dueDate={item.due_date} />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ))}
             </div>
           ) : (
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "16px", alignItems: "start" }}>
-              {Object.keys(kanbanColumns).map((colKey) => {
-                const col = kanbanColumns[colKey];
-                return (
-                  <div key={colKey} style={{ ...ui.card, background: "#f8fafc", padding: "14px", minHeight: "360px" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px", paddingBottom: "8px", borderBottom: "1px solid #e5e7eb" }}>
-                      <span style={{ fontSize: "13px", fontWeight: 700, color: "#0f172a" }}>{col.title}</span>
-                      <span style={{ background: "#fff", border: "1px solid #e2e8f0", borderRadius: "10px", padding: "1px 8px", fontSize: "11px", fontWeight: 700, color: "#64748b" }}>
-                        {col.items.length}
-                      </span>
-                    </div>
-                    <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                      {col.items.length === 0 ? (
-                        <div style={{ padding: "20px 8px", textAlign: "center", fontSize: "12px", color: "#94a3b8", border: "1px dashed #e2e8f0", borderRadius: "6px" }}>
-                          No issues
-                        </div>
-                      ) : (
-                        col.items.map((item) => {
-                          const pConf = PRIORITY_CONFIG[item.priority?.toLowerCase()] || { accent: "#cbd5e1" };
-                          return (
-                            <div
-                              key={item.id}
-                              onClick={() => navigate(`/dashboard/issues/${item.id}`)}
-                              style={{ ...ui.card, borderLeft: `3px solid ${pConf.accent}`, padding: "10px 12px", cursor: "pointer" }}
-                            >
-                              <h4 style={{ margin: "0 0 8px", fontSize: "13px", fontWeight: 600, color: "#0f172a" }}>{item.title}</h4>
-                              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                                <UserAvatar id={item.assignee_id} size={20} lookup={memberLookup} />
-                                <DueDateBadge dueDate={item.due_date} />
-                              </div>
+            /* TABLE VIEW */
+            <div style={{ ...ui.card, overflow: "hidden" }}>
+              <div style={{ overflowX: "auto" }}>
+                <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left", fontSize: "13px" }}>
+                  <thead>
+                    <tr style={{ background: "#f8fafc", borderBottom: "1px solid #e2e8f0", color: "#64748b", fontWeight: 600 }}>
+                      <th style={{ padding: "12px 16px", width: "70px" }}>ID</th>
+                      <th style={{ padding: "12px 16px" }}>TITLE</th>
+                      <th style={{ padding: "12px 16px", width: "140px" }}>STATUS</th>
+                      <th style={{ padding: "12px 16px", width: "110px" }}>PRIORITY</th>
+                      <th style={{ padding: "12px 16px", width: "160px" }}>ASSIGNEE</th>
+                      <th style={{ padding: "12px 16px", width: "120px" }}>DUE DATE</th>
+                      <th style={{ padding: "12px 16px", width: "60px", textAlign: "right" }}>ACTIONS</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {tabIssues.map((item) => {
+                      const pConfig = PRIORITY_CONFIG[item.priority?.toLowerCase()] || PRIORITY_CONFIG.medium;
+                      const assigneeName = memberLookup?.getDisplayName?.(item.assignee_id) || "Select";
+                      return (
+                        <tr
+                          key={item.id}
+                          onClick={() => navigate(`/dashboard/issues/${item.id}`)}
+                          style={{
+                            borderBottom: "1px solid #f1f5f9",
+                            cursor: "pointer",
+                            transition: "background 0.15s",
+                          }}
+                          onMouseEnter={(e) => (e.currentTarget.style.background = "#f8fafc")}
+                          onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
+                        >
+                          <td style={{ padding: "12px 16px", fontWeight: 700, color: "#64748b" }}>#{item.id}</td>
+                          <td style={{ padding: "12px 16px", fontWeight: 600, color: "#0f172a" }}>
+                            {item.title}
+                            {item.created_at && (
+                              <span style={{ fontSize: "11px", color: "#94a3b8", marginLeft: "8px", fontWeight: 400 }}>
+                                {getRelativeTime(item.created_at)}
+                              </span>
+                            )}
+                          </td>
+                          <td style={{ padding: "12px 16px" }}>
+                            <StatusPill status={item.status} onChange={(newS) => handleFastStatusChange(item.id, newS)} />
+                          </td>
+                          <td style={{ padding: "12px 16px" }}>
+                            <span style={{ fontSize: "12px", fontWeight: 700, color: pConfig.color }}>{pConfig.label}</span>
+                          </td>
+                          <td style={{ padding: "12px 16px" }}>
+                            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                              <UserAvatar id={item.assignee_id} lookup={memberLookup} size={22} />
+                              <span style={{ fontSize: "13px", color: "#334155" }}>{assigneeName}</span>
                             </div>
-                          );
-                        })
-                      )}
-                    </div>
+                          </td>
+                          <td style={{ padding: "12px 16px" }}>
+                            <DueDateBadge dueDate={item.due_date} />
+                          </td>
+                          <td style={{ padding: "12px 16px", textAlign: "right" }} onClick={(e) => e.stopPropagation()}>
+                            <div style={{ position: "relative", display: "inline-block" }}>
+                              <button
+                                onClick={() => setOpenMenuId(openMenuId === item.id ? null : item.id)}
+                                style={{
+                                  background: "transparent",
+                                  border: "none",
+                                  padding: "4px",
+                                  borderRadius: "4px",
+                                  cursor: "pointer",
+                                  color: "#64748b",
+                                }}
+                              >
+                                <MoreVertical size={16} />
+                              </button>
+                              {openMenuId === item.id && (
+                                <div
+                                  style={{
+                                    position: "absolute",
+                                    right: 0,
+                                    top: "100%",
+                                    background: "#ffffff",
+                                    border: "1px solid #e2e8f0",
+                                    borderRadius: "8px",
+                                    boxShadow: "0 10px 25px rgba(0,0,0,0.1)",
+                                    zIndex: 50,
+                                    minWidth: "120px",
+                                    padding: "4px 0",
+                                  }}
+                                >
+                                  <button
+                                    onClick={(e) => handleDelete(item.id, e)}
+                                    style={{
+                                      width: "100%",
+                                      textAlign: "left",
+                                      padding: "8px 12px",
+                                      border: "none",
+                                      background: "transparent",
+                                      color: "#b91c1c",
+                                      fontSize: "12px",
+                                      fontWeight: 600,
+                                      cursor: "pointer",
+                                      display: "flex",
+                                      alignItems: "center",
+                                      gap: "6px",
+                                    }}
+                                  >
+                                    <Trash2 size={13} /> Delete
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* PAGINATION */}
+              {totalPages > 1 && (
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "12px 16px", borderTop: "1px solid #e2e8f0" }}>
+                  <span style={{ fontSize: "12px", color: "#64748b" }}>
+                    Showing page {page} of {totalPages} ({total} total)
+                  </span>
+                  <div style={{ display: "flex", gap: "8px" }}>
+                    <button
+                      disabled={page <= 1}
+                      onClick={() => setPage((p) => Math.max(1, p - 1))}
+                      style={{ ...ui.btnSecondary, padding: "4px 10px", fontSize: "12px" }}
+                    >
+                      Previous
+                    </button>
+                    <button
+                      disabled={page >= totalPages}
+                      onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                      style={{ ...ui.btnSecondary, padding: "4px 10px", fontSize: "12px" }}
+                    >
+                      Next
+                    </button>
                   </div>
-                );
-              })}
+                </div>
+              )}
             </div>
           )}
-
-          {/* PAGINATION */}
-          <div style={{ marginTop: "16px", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px" }}>
-            <span style={{ fontSize: "13px", color: "#64748b" }}>
-              Showing <strong>{tabIssues.length}</strong> of <strong>{total}</strong> issues
-            </span>
-            <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-              <button disabled={page === 1} onClick={() => setPage((p) => Math.max(1, p - 1))} style={{ ...ui.btnSecondary, opacity: page === 1 ? 0.5 : 1 }}>Previous</button>
-              <span style={{ fontSize: "13px", fontWeight: 600, color: "#334155", padding: "0 4px" }}>Page {page} of {totalPages}</span>
-              <button disabled={page >= totalPages} onClick={() => setPage((p) => Math.min(totalPages, p + 1))} style={{ ...ui.btnSecondary, opacity: page >= totalPages ? 0.5 : 1 }}>Next</button>
-            </div>
-          </div>
         </div>
-
       </div>
     </div>
   );
