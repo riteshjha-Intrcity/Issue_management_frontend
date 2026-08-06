@@ -57,11 +57,11 @@ function DashboardLayout() {
         color: "#0f172a",
       }}
     >
-      {/* Sidebar — Original Royal Blue Gradient */}
+      {/* Sidebar — Solid Color */}
       <aside
         style={{
           width: 280,
-          background: "linear-gradient(160deg, #111827 0%, #1d4ed8 70%, #3b82f6 100%)",
+          background: "#041e48",
           padding: "1.4rem 1rem",
           display: "flex",
           flexDirection: "column",

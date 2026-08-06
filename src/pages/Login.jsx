@@ -1,35 +1,39 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { GoogleOAuthProvider, GoogleLogin } from "@react-oauth/google";
 import { useAuth } from "../context/AuthContext";
-import { IconSparkles, IconLock, IconMail, IconArrowRight } from "@tabler/icons-react";
+import { CLIENT_ID } from "../services/authService";
 
-function Login() {
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+function LoginContent() {
   const [error, setError] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-  const { login } = useAuth();
+  const [authenticating, setAuthenticating] = useState(false);
+  const { loginGoogle } = useAuth();
   const navigate = useNavigate();
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (!email.trim() || !password.trim()) {
-      setError("Please enter both email and password.");
+  const handleGoogleSuccess = async (credentialResponse) => {
+    if (!credentialResponse?.credential) {
+      setError("Google authentication failed. Missing token.");
       return;
     }
 
     try {
-      setSubmitting(true);
+      setAuthenticating(true);
       setError("");
-      await login({ email, password });
+      await loginGoogle(credentialResponse.credential);
       navigate("/dashboard/my-issues", { replace: true });
     } catch (err) {
       setError(
-        err?.response?.data?.detail || err?.message || "Login failed. Please try again."
+        err?.response?.data?.detail ||
+          err?.message ||
+          "Please login to continue."
       );
     } finally {
-      setSubmitting(false);
+      setAuthenticating(false);
     }
+  };
+
+  const handleGoogleError = () => {
+    setError("Google authentication failed. Please try again.");
   };
 
   return (
@@ -39,7 +43,7 @@ function Login() {
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        background: "linear-gradient(135deg, #1e3a8a 0%, #2563eb 50%, #3b82f6 100%)",
+        background: "#f1f3f6",
         fontFamily: "Inter, system-ui, -apple-system, sans-serif",
         padding: "20px",
       }}
@@ -47,143 +51,66 @@ function Login() {
       <div
         style={{
           width: "100%",
-          maxWidth: "400px",
+          maxWidth: "440px",
           background: "#ffffff",
-          borderRadius: "20px",
-          padding: "36px 32px",
-          boxShadow: "0 25px 50px -12px rgba(15, 23, 42, 0.35)",
+          borderRadius: "24px",
+          padding: "48px 36px 44px",
+          boxShadow: "0 10px 30px rgba(0, 0, 0, 0.08)",
+          textAlign: "center",
         }}
       >
-        {/* Brand Header */}
-        <div style={{ textAlign: "center", marginBottom: "28px" }}>
-          <div
-            style={{
-              width: "48px",
-              height: "48px",
-              margin: "0 auto 12px",
-              background: "linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)",
-              borderRadius: "14px",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              color: "#ffffff",
-              boxShadow: "0 10px 20px rgba(37, 99, 235, 0.3)",
-            }}
-          >
-            <IconSparkles size={24} />
-          </div>
-          <h2 style={{ fontSize: "24px", fontWeight: 800, color: "#1e3a8a", margin: "0 0 4px 0" }}>
-            Issue Manager
-          </h2>
-          <p style={{ color: "#64748b", fontSize: "13px", margin: 0 }}>
-            Sign in to access your workspace
-          </p>
+        <h1
+          style={{
+            fontSize: "28px",
+            fontWeight: 800,
+            color: "#1e293b",
+            margin: "0 0 12px 0",
+            letterSpacing: "-0.02em",
+          }}
+        >
+          Issue Management Sign In
+        </h1>
+
+        <div
+          style={{
+            color: "#dc2626",
+            fontSize: "15px",
+            fontWeight: 500,
+            marginBottom: "32px",
+          }}
+        >
+          {authenticating ? "Verifying Google Account..." : error || "Please login to continue."}
         </div>
 
-        {error && (
-          <div
-            style={{
-              padding: "12px 14px",
-              background: "#fef2f2",
-              border: "1px solid #fecaca",
-              color: "#b91c1c",
-              borderRadius: "10px",
-              fontSize: "13px",
-              fontWeight: 500,
-              marginBottom: "20px",
-              lineHeight: "1.4",
-            }}
-          >
-            {error}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
-          <div>
-            <label style={{ display: "block", fontSize: "13px", fontWeight: 600, color: "#374151", marginBottom: "6px" }}>
-              Work Email
-            </label>
-            <div style={{ position: "relative" }}>
-              <IconMail
-                size={18}
-                style={{ position: "absolute", left: "12px", top: "50%", transform: "translateY(-50%)", color: "#9ca3af" }}
-              />
-              <input
-                type="email"
-                placeholder="name@intrcity.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                style={{
-                  width: "100%",
-                  padding: "11px 12px 11px 38px",
-                  borderRadius: "10px",
-                  border: "1px solid #d1d5db",
-                  fontSize: "14px",
-                  outline: "none",
-                  boxSizing: "border-box",
-                  color: "#1f2937",
-                }}
-                required
-              />
-            </div>
-          </div>
-
-          <div>
-            <label style={{ display: "block", fontSize: "13px", fontWeight: 600, color: "#374151", marginBottom: "6px" }}>
-              Password
-            </label>
-            <div style={{ position: "relative" }}>
-              <IconLock
-                size={18}
-                style={{ position: "absolute", left: "12px", top: "50%", transform: "translateY(-50%)", color: "#9ca3af" }}
-              />
-              <input
-                type="password"
-                placeholder="••••••••"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                style={{
-                  width: "100%",
-                  padding: "11px 12px 11px 38px",
-                  borderRadius: "10px",
-                  border: "1px solid #d1d5db",
-                  fontSize: "14px",
-                  outline: "none",
-                  boxSizing: "border-box",
-                  color: "#1f2937",
-                }}
-                required
-              />
-            </div>
-          </div>
-
-          <button
-            type="submit"
-            disabled={submitting}
-            style={{
-              marginTop: "8px",
-              width: "100%",
-              padding: "12px",
-              background: "linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)",
-              color: "#ffffff",
-              border: "none",
-              borderRadius: "10px",
-              fontSize: "14px",
-              fontWeight: 700,
-              cursor: "pointer",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: "8px",
-              boxShadow: "0 10px 20px rgba(37, 99, 235, 0.25)",
-            }}
-          >
-            {submitting ? "Signing in..." : "Sign In"}
-            {!submitting && <IconArrowRight size={18} />}
-          </button>
-        </form>
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "center",
+            alignItems: "center",
+            width: "100%",
+            minHeight: "50px",
+          }}
+        >
+          <GoogleLogin
+            onSuccess={handleGoogleSuccess}
+            onError={handleGoogleError}
+            useOneTap
+            theme="outline"
+            shape="rectangular"
+            size="large"
+            width="320"
+          />
+        </div>
       </div>
     </div>
+  );
+}
+
+function Login() {
+  return (
+    <GoogleOAuthProvider clientId={CLIENT_ID}>
+      <LoginContent />
+    </GoogleOAuthProvider>
   );
 }
 

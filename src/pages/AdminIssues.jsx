@@ -179,173 +179,178 @@ function GroupsListView({ onSelectGroup, onSelectIndividual, onSelectAllIssues, 
       <div className="issues-page-header">
         <div>
           <h1>Admin Issues</h1>
-          <p>View issues assigned to groups and individual team members.</p>
+          <p>View and manage issues assigned across company groups and individuals.</p>
         </div>
       </div>
 
-      <div className="toolbar-search-bar">
+      {/* Quick Action Overview Strip */}
+      <div style={{ display: "flex", gap: "12px", marginBottom: "20px", flexWrap: "wrap" }}>
+        <button
+          onClick={onSelectAllIssues}
+          style={{
+            padding: "10px 18px",
+            borderRadius: "12px",
+            background: "#ffffff",
+            border: "1px solid #cbd5e1",
+            color: "#1e293b",
+            fontWeight: 700,
+            fontSize: "13px",
+            cursor: "pointer",
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "8px",
+            boxShadow: "0 2px 4px rgba(0,0,0,0.04)",
+          }}
+        >
+          <IconGlobe size={18} />
+          <span>View All System Issues →</span>
+        </button>
+
+        <button
+          onClick={onSelectIndividual}
+          style={{
+            padding: "10px 18px",
+            borderRadius: "12px",
+            background: "#ffffff",
+            border: "1px solid #cbd5e1",
+            color: "#1e293b",
+            fontWeight: 700,
+            fontSize: "13px",
+            cursor: "pointer",
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "8px",
+            boxShadow: "0 2px 4px rgba(0,0,0,0.04)",
+          }}
+        >
+          <IconUsers size={18} />
+          <span>View Individual Issues →</span>
+        </button>
+      </div>
+
+      {/* Search Toolbar */}
+      <div className="toolbar-search-bar" style={{ marginBottom: "20px" }}>
         <IconSearch className="toolbar-search-icon" />
         <input
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
-          placeholder="Search groups name..."
+          placeholder="Search group name..."
           className="group-search-input"
         />
       </div>
 
-
       {loading && (
-        <div className="table-loading" style={{ padding: "100px 60px" }}>
+        <div className="table-loading" style={{ padding: "80px 40px" }}>
           <Spinner />
-          <span>Loading groups...</span>
+          <span>Loading groups table...</span>
         </div>
       )}
 
       {!loading && (
-        <div className="groups-grid">
-          {/* View All Issues Card — now a pure nav entry; numbers live in the overview panel above */}
-          <div
-            className="group-card special-card all-issues quick-view-card"
-            onClick={onSelectAllIssues}
-            title="View all issues across the system"
-          >
-            <div className="group-header">
-              <div>
-                <h3>All Issues</h3>
-                <p className="group-id">System-wide view across every team and assignment</p>
-              </div>
-              <div className="card-icon">
-                <IconGlobe />
-              </div>
-            </div>
-            <div className="group-card-hint">Best for broad oversight and executive review</div>
-            <div className="group-footer">
-              <span className="view-issues-link">
-                Open system-wide view <IconArrowRight />
-              </span>
-            </div>
-          </div>
+        <div
+          style={{
+            background: "#ffffff",
+            borderRadius: "16px",
+            border: "1px solid #e2e8f0",
+            boxShadow: "0 4px 6px -1px rgba(0,0,0,0.05)",
+            overflow: "hidden",
+          }}
+        >
+          <table className="issues-table" style={{ width: "100%", borderCollapse: "collapse" }}>
+            <thead>
+              <tr style={{ background: "#f8fafc", borderBottom: "1px solid #e2e8f0", textAlign: "left" }}>
+                <th style={{ padding: "12px 16px", width: "80px" }}># ID</th>
+                <th style={{ padding: "12px 16px" }}>Group Name</th>
+                <th style={{ padding: "12px 16px", width: "140px" }}>Active Issues</th>
+                <th style={{ padding: "12px 16px", width: "120px" }}>Open</th>
+                <th style={{ padding: "12px 16px", width: "130px" }}>In Progress</th>
+                <th style={{ padding: "12px 16px", width: "120px" }}>Critical</th>
+                <th style={{ padding: "12px 16px", width: "140px" }}>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredGroups.length > 0 ? (
+                filteredGroups.map((group) => {
+                  const stats = groupStats[group.id] || {};
+                  const totalIssues = Object.values(stats).reduce((a, b) => a + b, 0);
 
-          {/* Individual Issues Card */}
-          <div
-            className="group-card special-card individual quick-view-card"
-            onClick={onSelectIndividual}
-            title="View issues assigned to individuals without a group"
-          >
-            <div className="group-header">
-              <div>
-                <h3>Individual Issues</h3>
-                <p className="group-id">Tickets not attached to a group, handled individually</p>
-              </div>
-              <div className="card-icon">
-                <IconUsers />
-              </div>
-            </div>
-            <div className="group-card-hint">Best for personal ownership and ungrouped work</div>
-            <div className="group-footer">
-              <span className="view-issues-link">
-                Open individual view <IconArrowRight />
-              </span>
-            </div>
-          </div>
-
-          {/* Group Cards */}
-          {filteredGroups.length > 0 ? (
-            filteredGroups.map((group) => {
-              const stats = groupStats[group.id] || {};
-              const totalIssues = Object.values(stats).reduce((a, b) => a + b, 0);
-
-              return (
-  <div
-    key={group.id}
-    className="group-card modern-card"
-    onClick={() => onSelectGroup(group.id, group.name)}
-  >
-    <div className="modern-card-header">
-      <div>
-        <div className="t-caption">
-          TEAM
-        </div>
-
-        <h3 className="t-display-sm">
-          {group.name}
-        </h3>
-      </div>
-
-      <span className="ds-id">
-        #{group.id}
-      </span>
-    </div>
-
-    <div
-      style={{
-        display: "flex",
-        justifyContent: "space-between",
-        marginTop: "24px",
-      }}
-    >
-      <div className="ds-metric">
-        <span className="ds-metric-num">
-          {totalIssues}
-        </span>
-        <span className="ds-metric-lbl">
-          ACTIVE ISSUES
-        </span>
-      </div>
-    </div>
-
-    <div
-      style={{
-        display: "flex",
-        gap: "8px",
-        flexWrap: "wrap",
-        marginTop: "20px",
-      }}
-    >
-      <span className="ds-badge ds-badge-open">
-        <span className="ds-dot"></span>
-        {stats.open || 0} Open
-      </span>
-
-      <span className="ds-badge ds-badge-progress">
-        <span className="ds-dot"></span>
-        {stats.in_progress || 0} Progress
-      </span>
-
-      <span className="ds-pri-badge ds-pri-critical">
-        <span className="ds-bars">
-          <span className="on"></span>
-          <span className="on"></span>
-          <span className="on"></span>
-          <span className="on"></span>
-        </span>
-        {stats.critical || 0} Critical
-      </span>
-    </div>
-
-    <div
-      style={{
-        marginTop: "24px",
-        paddingTop: "16px",
-        borderTop: "1px solid #edf0f4",
-      }}
-    >
-      <button className="ds-btn ds-btn-secondary">
-        View Issues →
-      </button>
-    </div>
-  </div>
-);
-            })
-          ) : (
-            !loading && searchTerm && (
-              <div className="empty-state" style={{ gridColumn: "1 / -1" }}>
-                <IconClipboard className="empty-icon" />
-                <h3>No matching groups found</h3>
-                <p>Try searching with a different name.</p>
-              </div>
-            )
-          )}
+                  return (
+                    <tr
+                      key={group.id}
+                      onClick={() => onSelectGroup(group.id, group.name)}
+                      style={{ cursor: "pointer", borderBottom: "1px solid #f1f5f9" }}
+                    >
+                      <td style={{ padding: "14px 16px", fontWeight: 700, color: "#64748b" }}>
+                        #{group.id}
+                      </td>
+                      <td style={{ padding: "14px 16px" }}>
+                        <div style={{ fontWeight: 700, color: "#0f172a", fontSize: "14px" }}>
+                          {group.name}
+                        </div>
+                        {group.description && (
+                          <div style={{ fontSize: "12px", color: "#64748b", marginTop: "2px" }}>
+                            {group.description}
+                          </div>
+                        )}
+                      </td>
+                      <td style={{ padding: "14px 16px" }}>
+                        <span style={{ fontWeight: 800, color: "#0f172a", fontSize: "14px" }}>
+                          {totalIssues}
+                        </span>
+                      </td>
+                      <td style={{ padding: "14px 16px" }}>
+                        <span className="ds-badge ds-badge-open">
+                          <span className="ds-dot" />
+                          {stats.open || 0} Open
+                        </span>
+                      </td>
+                      <td style={{ padding: "14px 16px" }}>
+                        <span className="ds-badge ds-badge-progress">
+                          <span className="ds-dot" />
+                          {stats.in_progress || 0} Progress
+                        </span>
+                      </td>
+                      <td style={{ padding: "14px 16px" }}>
+                        <span className="ds-pri-badge ds-pri-critical">
+                          {stats.critical || 0} Critical
+                        </span>
+                      </td>
+                      <td style={{ padding: "14px 16px" }}>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onSelectGroup(group.id, group.name);
+                          }}
+                          style={{
+                            padding: "6px 14px",
+                            borderRadius: "8px",
+                            border: "1px solid #cbd5e1",
+                            background: "#ffffff",
+                            color: "#2563eb",
+                            fontWeight: 700,
+                            fontSize: "12px",
+                            cursor: "pointer",
+                          }}
+                        >
+                          View Issues →
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })
+              ) : (
+                <tr>
+                  <td colSpan={7} style={{ padding: "40px", textAlign: "center" }}>
+                    <div className="empty-state">
+                      <IconClipboard className="empty-icon" />
+                      <h3>No matching groups found</h3>
+                      <p>Try searching with a different group name.</p>
+                    </div>
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
         </div>
       )}
     </div>

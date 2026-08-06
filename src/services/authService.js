@@ -1,14 +1,11 @@
 import api from "../api/axios";
 
-export const CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || import.meta.env.VITE_CLIENT_ID || "";
+export const CLIENT_ID =
+  import.meta.env.VITE_GOOGLE_CLIENT_ID ||
+  import.meta.env.VITE_CLIENT_ID ||
+  "";
 
-export const DEFAULT_USER = {
-  id: 1,
-  name: "Member User",
-  email: "user@intrcity.com",
-  role: "member",
-  group_id: 1,
-};
+export const DEFAULT_USER = null;
 
 export async function getCurrentUser() {
   const storedUser = localStorage.getItem("user");
@@ -29,43 +26,30 @@ export async function getCurrentUser() {
         return res.data;
       }
     } catch {
-      // try next
+      // ignore
     }
   }
 
   return null;
 }
 
-export async function loginUser(credentials) {
-  const email = (credentials.email || "").toLowerCase().trim();
-
-  // Validate domain restriction: only @intrcity.com allowed
-  if (email && !email.endsWith("@intrcity.com")) {
-    const err = new Error("Access restricted: Only @intrcity.com emails are authorized to log in.");
-    err.response = { data: { detail: "Access restricted: Only @intrcity.com emails are authorized to log in." } };
-    throw err;
-  }
-
-  const loginEndpoints = [
+export async function loginWithGoogle(googleToken) {
+  const endpoints = [
+    "/auth/google",
+    "/api/auth/google",
     "/auth/login",
     "/login",
-    "/token",
-    "/login/access-token",
-    "/auth/google",
-    "/users/login",
     "/api/login",
-    "/api/v1/login",
-    "/api/v1/auth/login",
   ];
 
   let lastError = null;
 
-  for (const endpoint of loginEndpoints) {
+  for (const endpoint of endpoints) {
     try {
       const payload = {
-        email,
-        username: email,
-        password: credentials.password,
+        token: googleToken,
+        id_token: googleToken,
+        credential: googleToken,
         client_id: CLIENT_ID,
       };
       const res = await api.post(endpoint, payload);
@@ -73,8 +57,8 @@ export async function loginUser(credentials) {
       if (user && typeof user === "object") {
         const loggedInUser = {
           id: user.id || 1,
-          name: user.name || user.full_name || email.split("@")[0],
-          email: user.email || email,
+          name: user.name || user.full_name || "User",
+          email: user.email || "",
           role: user.role || "member",
           group_id: user.group_id || 1,
           ...user,
@@ -87,17 +71,17 @@ export async function loginUser(credentials) {
       }
     } catch (err) {
       lastError = err;
-      // If backend explicitly rejected credentials (400, 401, 403, 422), throw backend error immediately
       if (err.response && [400, 401, 403, 422].includes(err.response.status)) {
         throw err;
       }
     }
   }
 
-  // If all backend endpoints failed, throw error requiring real backend authentication
-  const err = lastError || new Error("Authentication failed. Please check your email and password.");
+  const err = lastError || new Error("Google authentication failed.");
   if (!err.response) {
-    err.response = { data: { detail: "Unable to connect to backend server or invalid credentials." } };
+    err.response = {
+      data: { detail: "Unable to complete Google authentication with server." },
+    };
   }
   throw err;
 }
